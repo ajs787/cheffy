@@ -1986,12 +1986,25 @@ No migration was made and nothing was deployed.
 - Retrying once after a token refresh on 401.
 - Phases B–F of the brief are not started.
 
-## Phase A.2: database performance at the source (2026-11-28, branch `db-performance`, not committed)
+## Phase A.2: database performance at the source (2026-11-28, PR #17, merged and deployed 2026-11-29)
 
 Details, numbers, rollback and the deployment checklist are in
-[DATABASE_RELIABILITY_REPORT.md](DATABASE_RELIABILITY_REPORT.md) under "Phase A.2". **Nothing
-has been applied to production.** Both migrations wait for the owner's approval of the exact
-files.
+[DATABASE_RELIABILITY_REPORT.md](DATABASE_RELIABILITY_REPORT.md) under "Phase A.2".
+
+**Deployed 2026-11-29 07:12 UTC** with the owner's yes: `supabase db push` applied
+`20261128000001` (sha256 682bddf09936307c) and `20261128000002` (b86d8ea7c5aa88a5).
+Verified read-only right after: the four Discover functions and three helpers are definer,
+owned by `postgres`, `search_path=''`, no `anon` execute; `visible_posts` has no client
+execute; the comments column, unique index and trigger exist, with insert-only grant on the
+key; 297 comments unchanged; advisors show no errors, 5 new warnings (4 expected definer
+warnings, plus `visible_posts` search_path, which is deliberate: a SET would stop inlining,
+and every name in it is schema-qualified). Owner's phone smoke test passed (Discover rows, Trending, For your taste, a
+comment posted). First live timings from `pg_stat_statements` deltas (one session, small
+sample): `discover_posts` 105 ms mean over 13 calls (was 387–464), `taste_posts` 75 ms (was
+1,476), `taste_topics` 49 ms (was 1,151), `trending_taxonomy` 17 ms (was 1,082). No Postgres
+errors from the app since the push (the only two were my own read-only probe). Comments: 298,
+no duplicate keys (1.1.0 sends none yet). **Still to do:** the 7-day acceptance comparison,
+the app release (request keys, token retry), and the staged load test.
 
 **Changes:**
 - `20261128000001_discover_performance.sql`:

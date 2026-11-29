@@ -346,7 +346,18 @@ rollback, also mark the migration as reverted with
 `npx supabase migration repair --status reverted <version>` so a later push doesn't think it's
 still applied.
 
-## 10. Production deployment checklist (for approval; nothing done yet)
+## 10. Production deployment checklist
+
+**Status (2026-11-29):** PRs #16 and #17 merged; both migrations pushed at 07:12 UTC with the
+owner's approval (hashes unchanged). Post-deploy read-only checks passed (definer, owner,
+`search_path`, grants, comments objects, advisors: no errors, 5 new warnings as described in
+PROGRESS.md). Owner's phone smoke test passed. First live means (one session): `discover_posts` 105 ms (13 calls), `taste_posts` 75 ms, `taste_topics` 49 ms, `trending_taxonomy` 17 ms; no app errors. Pending: acceptance-criteria comparison after a week of
+traffic, app release, staged load test.
+
+Baseline `pg_stat_statements` (cumulative since 2026-10-25, taken just before the push):
+`discover_posts` 387–464 ms mean on the busiest shapes (4,253 and 1,374 calls),
+`taste_posts` 1,476 ms (147), `taste_topics` 1,151 ms (131), `trending_taxonomy` 1,082 ms (217).
+The same query ids are compared after deploy, using deltas.
 
 **Before**
 1. Approve these exact files (hashes above). Merge PR #16, then this branch's PR, after CI passes.
