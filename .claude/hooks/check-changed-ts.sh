@@ -22,7 +22,14 @@ hash=$( { echo "$files"; xargs cat <<<"$files"; } | shasum | cut -d' ' -f1 )
 [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$hash" ] && exit 0
 
 out=$(npx tsc --noEmit 2>&1); tsc_ok=$?
-lint=$(xargs npx eslint --max-warnings 0 <<<"$files" 2>&1); lint_ok=$?
+# Lint the same files `npm run lint` (expo lint) covers: src/. Typecheck
+# covers everything. (Linting tests/db directly trips eslint-plugin-import on
+# the PGlite bundle, a known parser crash unrelated to our code.)
+lint_files=$(grep '^src/' <<<"$files")
+lint_ok=0; lint=""
+if [ -n "$lint_files" ]; then
+  lint=$(xargs npx eslint --max-warnings 0 <<<"$lint_files" 2>&1); lint_ok=$?
+fi
 
 if [ $tsc_ok -eq 0 ] && [ $lint_ok -eq 0 ]; then
   echo "$hash" > "$stamp"

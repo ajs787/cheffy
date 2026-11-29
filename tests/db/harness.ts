@@ -33,9 +33,15 @@ const SUPABASE_STUBS = `
     banned_until timestamptz
   );
 
+  -- Same shape as Supabase's auth.uid(): the legacy claim, else the claims JSON.
   create function auth.uid() returns uuid
   language sql stable
-  as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  as $$
+    select coalesce(
+      nullif(current_setting('request.jwt.claim.sub', true), ''),
+      (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+    )::uuid
+  $$;
 
   grant usage on schema auth, extensions, storage to anon, authenticated;
   grant execute on function auth.uid() to anon, authenticated;
@@ -81,11 +87,17 @@ export interface TestUser {
 export class TestDb {
   private constructor(readonly pg: PGlite) {}
 
-  static async create(): Promise<TestDb> {
+  /**
+   * `before`: stop before the first migration whose file name sorts at or
+   * after it (to compare a database before and after a migration; apply the
+   * rest with `applyMigration`).
+   */
+  static async create(options: { before?: string } = {}): Promise<TestDb> {
     const pg = await PGlite.create({ extensions: { pg_trgm } });
     await pg.exec(SUPABASE_STUBS);
     const files = readdirSync(MIGRATIONS_DIR)
       .filter((f) => f.endsWith('.sql'))
+      .filter((f) => !options.before || f < options.before)
       .sort();
     for (const file of files) {
       try {
@@ -95,6 +107,11 @@ export class TestDb {
       }
     }
     return new TestDb(pg);
+  }
+
+  /** Applies one migration file by name (see `create({ before })`). */
+  async applyMigration(file: string): Promise<void> {
+    await this.pg.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
   }
 
   async close(): Promise<void> {

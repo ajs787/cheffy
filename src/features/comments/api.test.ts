@@ -18,7 +18,7 @@ jest.mock('@/lib/supabase/client', () => ({
       };
       for (const name of ['insert', 'select', 'eq', 'is', 'gte', 'gt', 'order', 'limit']) {
         builder[name] = (...args: unknown[]) => {
-          chain.push(`${name}(${args.map((a) => JSON.stringify(a)).join(',')})`.slice(0, 80));
+          chain.push(`${name}(${args.map((a) => JSON.stringify(a)).join(',')})`.slice(0, 600));
           return builder;
         };
       }
@@ -45,73 +45,53 @@ beforeEach(() => {
 });
 
 describe('addComment', () => {
-  it('a first attempt just inserts (no extra lookup)', async () => {
+  it('sends the draft key with the insert', async () => {
     mockResults.push({ data: row, error: null });
-    const comment = await addComment('me', 'p', { body: 'Looks amazing' });
+    const comment = await addComment('me', 'p', { body: 'Looks amazing', requestId: 'k-1' });
     expect(comment.id).toBe('c-1');
     expect(mockChains).toHaveLength(1);
-    expect(mockChains[0]![0]).toMatch(/^insert/);
+    expect(mockChains[0]![0]).toContain('"client_request_id":"k-1"');
   });
 
-  it('a retry reuses the comment the failed attempt already saved', async () => {
-    mockResults.push({ data: [row], error: null });
-    const comment = await addComment('me', 'p', {
-      body: '  Looks amazing ',
-      retrySince: '2026-11-28T00:00:00Z',
-    });
+  it('returns the comment an earlier attempt saved when the key is refused', async () => {
+    const already = { code: '23505', message: 'comment already saved' };
+    mockResults.push({ data: null, error: already }, { data: [row], error: null });
+    const comment = await addComment('me', 'p', { body: 'Looks amazing', requestId: 'k-1' });
     expect(comment.id).toBe('c-1');
-    expect(mockChains).toHaveLength(1);
-    const lookup = mockChains[0]!.join(' ');
-    // Only this author's own comment, same post, text, thread and attachment.
+    const lookup = mockChains[1]!.join(' ');
+    // Only this author's comment with this key.
     expect(lookup).toContain('eq("author_id","me")');
-    expect(lookup).toContain('eq("post_id","p")');
-    expect(lookup).toContain('eq("body","Looks amazing")');
-    expect(lookup).toContain('is("parent_id",null)');
-    expect(lookup).toContain('is("media_upload_id",null)');
-    // Looks a little before the first attempt (clock differences).
-    expect(lookup).toContain('gte("created_at","2026-11-27T23:58:00.000Z")');
+    expect(lookup).toContain('eq("client_request_id","k-1")');
   });
 
-  it('a retry inserts when nothing was saved before', async () => {
-    mockResults.push({ data: [], error: null }, { data: row, error: null });
-    const comment = await addComment('me', 'p', {
-      body: 'Looks amazing',
-      uploadId: 'u-1',
-      reply: { parentId: 'top', commentId: 'top', user: null, anonNumber: null },
-      retrySince: '2026-11-28T00:00:00Z',
-    });
+  it('also recovers when the picture is reported as already used', async () => {
+    const used = { code: '23505', message: 'attachment already used' };
+    mockResults.push({ data: null, error: used }, { data: [row], error: null });
+    const comment = await addComment('me', 'p', { body: 'x', uploadId: 'u-1', requestId: 'k-1' });
     expect(comment.id).toBe('c-1');
-    expect(mockChains[0]!.join(' ')).toContain('eq("parent_id","top")');
-    expect(mockChains[0]!.join(' ')).toContain('eq("media_upload_id","u-1")');
-    expect(mockChains[1]![0]).toMatch(/^insert/);
   });
 
-  it('passes insert errors through unchanged', async () => {
+  it('passes a duplicate through when nothing was saved under the key', async () => {
+    const used = { code: '23505', message: 'attachment already used' };
+    mockResults.push({ data: null, error: used }, { data: [], error: null });
+    await expect(addComment('me', 'p', { body: 'x', uploadId: 'u-1', requestId: 'k-1' })).rejects.toBe(used);
+  });
+
+  it('sends without the key if the database has no key column yet', async () => {
+    const missing = {
+      code: 'PGRST204',
+      message: "Could not find the 'client_request_id' column of 'comments'",
+    };
+    mockResults.push({ data: null, error: missing }, { data: row, error: null });
+    const comment = await addComment('me', 'p', { body: 'x', requestId: 'k-1' });
+    expect(comment.id).toBe('c-1');
+    expect(mockChains[1]![0]).not.toContain('client_request_id');
+  });
+
+  it('passes other errors through unchanged', async () => {
     const timeout = { code: '57014', message: 'canceling statement due to statement timeout' };
     mockResults.push({ data: null, error: timeout });
-    await expect(addComment('me', 'p', { body: 'x' })).rejects.toBe(timeout);
-  });
-
-  it('never reuses the last comment sent from this composer, or older ones', async () => {
-    mockResults.push({ data: [], error: null }, { data: row, error: null });
-    await addComment('me', 'p', {
-      body: 'lol',
-      retrySince: '2026-11-28T00:01:00Z',
-      notBefore: '2026-11-28T00:00:30Z',
-    });
-    expect(mockChains[0]!.join(' ')).toContain('gt("created_at","2026-11-28T00:00:30Z")');
-  });
-
-  it('sends normally if the lookup itself fails', async () => {
-    mockResults.push(
-      { data: null, error: { code: '414', message: 'URI too long' } },
-      { data: row, error: null },
-    );
-    const comment = await addComment('me', 'p', {
-      body: 'x'.repeat(900),
-      retrySince: '2026-11-28T00:00:00Z',
-    });
-    expect(comment.id).toBe('c-1');
-    expect(mockChains[1]![0]).toMatch(/^insert/);
+    await expect(addComment('me', 'p', { body: 'x', requestId: 'k-1' })).rejects.toBe(timeout);
+    expect(mockChains).toHaveLength(1);
   });
 });

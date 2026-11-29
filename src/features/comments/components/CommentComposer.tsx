@@ -33,7 +33,7 @@ import {
 import { anonymousName, useAnonymousTakesStatus } from '../anonymous';
 import type { MentionSuggestion, ReplyTarget } from '../api';
 import { useAddComment, useMentionSuggestions } from '../hooks';
-import { draftFromInsertedFile, fitWithin, imageFromClipboard, type DraftMedia } from '../media';
+import { draftFromInsertedFile, fitWithin, imageFromClipboard, newUploadId, type DraftMedia } from '../media';
 import {
   activeMentionQuery,
   distinctMentionCount,
@@ -86,12 +86,10 @@ export function CommentComposer({
   const [media, setMedia] = useState<DraftMedia | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const sending = useRef(false);
-  // The last failed attempt (when it started, and what it sent). A resend of
-  // the same text, reply target and picture can then find a comment that was
-  // saved before its response was lost; any edit makes it a new comment.
-  const failed = useRef<{ since: string; signature: string } | null>(null);
-  // When the last comment sent from here was saved: retries never look past it.
-  const lastSentAt = useRef<string | null>(null);
+  // The request key of the draft being sent: kept while the text, reply
+  // target and picture stay the same, so a retry can't post the comment
+  // twice; any edit (or a successful send) starts a new one.
+  const request = useRef<{ id: string; signature: string } | null>(null);
   const [pending, setPending] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -190,27 +188,35 @@ export function CommentComposer({
 
   const send = async () => {
     if (!canSend || sending.current) return;
-    sending.current = true;
-    setPending(true);
-    const startedAt = new Date().toISOString();
     const reply = replyTo;
     const signature = JSON.stringify([body.trim(), reply?.commentId ?? null, media?.uri ?? null]);
-    const retrySince = failed.current?.signature === signature ? failed.current.since : null;
+    // A named send of this exact text failed, so it may have been saved after
+    // all. Posting the same words anonymously could then show who wrote the
+    // take: don't, until they check the thread or change the text.
+    if (anonymous && request.current?.signature === signature) {
+      toast.error(
+        'This may already be posted under your name. Refresh the comments to check, or change the text.',
+      );
+      return;
+    }
+    if (!anonymous && request.current?.signature !== signature)
+      request.current = { id: newUploadId(), signature };
+    const requestId = request.current?.id ?? null;
+    sending.current = true;
+    setPending(true);
     try {
-      const sent = await addComment.mutateAsync(
+      await addComment.mutateAsync(
         anonymous
           ? { body, reply, anonymous: true, anonNumber: myAnonNumber }
           : {
-              retrySince,
-              notBefore: lastSentAt.current,
+              requestId,
               body,
               reply,
               mentionIds: mentionIdsFor(body, picked.current, me?.id),
               media,
             },
       );
-      failed.current = null;
-      lastSentAt.current = sent?.createdAt ?? lastSentAt.current;
+      request.current = null;
       setBody('');
       setSelection({ start: 0, end: 0 });
       setForcedSelection(undefined);
@@ -221,7 +227,7 @@ export function CommentComposer({
       onSent?.(reply);
     } catch {
       // useAddComment rolls back and explains; the text and picture stay to retry.
-      failed.current = { since: retrySince ?? startedAt, signature };
+      // The key stays for the retry.
     } finally {
       sending.current = false;
       setPending(false);

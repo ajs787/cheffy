@@ -1985,3 +1985,59 @@ No migration was made and nothing was deployed.
 - An idempotency-key migration for comments.
 - Retrying once after a token refresh on 401.
 - Phases B–F of the brief are not started.
+
+## Phase A.2: database performance at the source (2026-11-28, branch `db-performance`, not committed)
+
+Details, numbers, rollback and the deployment checklist are in
+[DATABASE_RELIABILITY_REPORT.md](DATABASE_RELIABILITY_REPORT.md) under "Phase A.2". **Nothing
+has been applied to production.** Both migrations wait for the owner's approval of the exact
+files.
+
+**Changes:**
+- `20261128000001_discover_performance.sql`:
+  - flattens `can_view_post`, `can_view_content_of` and `collaboration_status`
+  - adds `visible_posts(viewer)`, the posts policy as inlinable joins (no client access)
+  - `discover_posts`, `taste_topics`, `taste_posts` and `trending_taxonomy` now run as definer
+    through it, with the same signatures and results
+  - `taste_posts` was restructured to per-post index lookups
+- `20261128000002_comment_request_id.sql`: per-author unique `client_request_id`, and a
+  first-firing trigger that answers a retry with "comment already saved".
+- App:
+  - comment drafts carry a request key, which replaces PR #16's text lookup
+  - posting the same words anonymously after a failed named send is refused (protects anonymity)
+  - `authRetry.ts`: one shared session refresh and one resend on expired-token responses
+    (PostgREST 401, Storage 400/403); cleared on sign-out
+- Tests and tools:
+  - `tests/db/perf/` (synthetic seed and before/after measurement, `PERF=1`)
+  - `TestDb.create({ before })` and `applyMigration`
+  - the harness `auth.uid()` now matches Supabase's
+- Rollback scripts in `supabase/rollback/`, tested.
+- `.claude/hooks/check-changed-ts.sh` lints only `src/`, the same scope as `npm run lint`.
+  Linting `tests/db` directly crashes eslint-plugin-import on the PGlite bundle; this happens
+  on main too.
+
+**Measured (PGlite, synthetic, same viewer, identical results):**
+- 500/2,000:
+  - Discover rows 13–29 ms → 7–9 ms
+  - `taste_topics` 276 → 13 ms
+  - `taste_posts` 396 → 45 ms
+  - `trending_taxonomy` 166 → 7 ms
+  - visibility helper calls cut 5–20× (taste and trending to 0)
+- 2,000/10,000:
+  - `taste_topics` 1,449 → 75 ms
+  - `taste_posts` 2,110 → 237 ms
+  - `trending_taxonomy` 919 → 42 ms
+
+**Checks:**
+- tsc and lint clean, 626 tests pass.
+- The equivalence test (60 viewers × 400 posts, every visibility case) catches removing each
+  of 4 rules.
+- Independent security review: no issues. Independent quality review: no correctness bugs;
+  test gaps and hardening fixed.
+
+**Not done / blocked:**
+- Staged load tests: need a Supabase branch (about $0.32/day, Pro) or a free second project,
+  with your approval.
+- True parallel-insert test (needs staging).
+- Device tests (Xcode missing).
+- Production query plans (the CLI can't switch roles read-only).

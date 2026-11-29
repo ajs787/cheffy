@@ -170,41 +170,28 @@ export interface NewComment {
   /** A finished upload (see media.ts). */
   uploadId?: string | null;
   /**
-   * Set when sending this draft again after a failed attempt (when the first
-   * attempt started). The first attempt may have been saved even though its
-   * response was lost, so that comment is used instead of posting it twice.
+   * A random key for this draft, the same on every attempt. The database keeps
+   * one comment per author and key (20261128000002), so if an earlier attempt
+   * was saved but its response was lost, the retry returns that comment.
    */
-  retrySince?: string | null;
-  /**
-   * When the composer's last successful comment was saved: a retry never
-   * reuses that one or anything older (e.g. the same "lol" posted earlier).
-   */
-  notBefore?: string | null;
+  requestId?: string | null;
 }
 
-/** Device and server clocks differ a little; look slightly further back. */
-const RETRY_CLOCK_SLACK_MS = 2 * 60_000;
+/** A duplicate-key refusal: this draft may already be saved. */
+const isDuplicate = (error: unknown) => (error as { code?: string } | null)?.code === '23505';
 
-/** The comment an earlier attempt of this same draft already saved, if any. */
-async function findSavedAttempt(me: string, postId: string, input: NewComment): Promise<CommentRow | null> {
-  if (!input.retrySince) return null;
-  const since = new Date(new Date(input.retrySince).getTime() - RETRY_CLOCK_SLACK_MS).toISOString();
-  let query = supabase
-    .from('comments')
-    .select(COMMENT_SELECT)
-    .eq('post_id', postId)
-    .eq('author_id', me)
-    .eq('body', input.body.trim())
-    .gte('created_at', since);
-  if (input.notBefore) query = query.gt('created_at', input.notBefore);
-  const parentId = input.reply?.parentId ?? null;
-  query = parentId ? query.eq('parent_id', parentId) : query.is('parent_id', null);
-  query = input.uploadId ? query.eq('media_upload_id', input.uploadId) : query.is('media_upload_id', null);
-  const rows = await fetchRows<CommentRow>(query.order('created_at', { ascending: false }).limit(1));
-  return rows[0] ?? null;
-}
+/** The database is older than 20261128000002 (no client_request_id column yet). */
+const isMissingRequestColumn = (error: unknown) => {
+  const e = error as { code?: string; message?: string } | null;
+  return e?.code === 'PGRST204' && /client_request_id/.test(e.message ?? '');
+};
 
-async function insertComment(me: string, postId: string, input: NewComment): Promise<CommentRow> {
+async function insertComment(
+  me: string,
+  postId: string,
+  input: NewComment,
+  withKey: boolean,
+): Promise<CommentRow> {
   return fetchOne<CommentRow>(
     supabase
       .from('comments')
@@ -217,17 +204,37 @@ async function insertComment(me: string, postId: string, input: NewComment): Pro
         reply_to_anon_number: input.reply?.user ? null : (input.reply?.anonNumber ?? null),
         mention_ids: input.mentionIds ?? [],
         media_upload_id: input.uploadId ?? null,
+        ...(withKey && input.requestId ? { client_request_id: input.requestId } : {}),
       })
       .select(COMMENT_SELECT)
       .single(),
   );
 }
 
+async function saveComment(me: string, postId: string, input: NewComment): Promise<CommentRow> {
+  try {
+    return await insertComment(me, postId, input, true);
+  } catch (error) {
+    if (input.requestId && isDuplicate(error)) {
+      // Saved by an earlier attempt (or a picture already used by it): use that.
+      const saved = await fetchRows<CommentRow>(
+        supabase
+          .from('comments')
+          .select(COMMENT_SELECT)
+          .eq('author_id', me)
+          .eq('client_request_id', input.requestId)
+          .limit(1),
+      );
+      if (saved[0]) return saved[0];
+    }
+    // Released before its migration: send without the key rather than fail.
+    if (isMissingRequestColumn(error)) return insertComment(me, postId, input, false);
+    throw error;
+  }
+}
+
 export async function addComment(me: string, postId: string, input: NewComment): Promise<Comment> {
-  // If the lookup itself fails (say, a very long comment in the URL), send
-  // normally rather than leave the draft stuck.
-  const saved = await findSavedAttempt(me, postId, input).catch(() => null);
-  const row = saved ?? (await insertComment(me, postId, input));
+  const row = await saveComment(me, postId, input);
   const comment = mapComment(row);
   if (!comment) throw new Error('Comment author missing');
   // The mentions are written by a trigger in the same statement, so the
