@@ -14,6 +14,8 @@ let mockAnonStatus: { available: boolean; open: boolean; name: string | null } =
 };
 
 jest.mock('@/lib/supabase/client', () => ({ supabase: {} }));
+let mockUuid = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `uuid-${(mockUuid += 1)}` }));
 jest.mock('../hooks', () => ({
   useAddComment: () => ({ mutateAsync: mockMutateAsync }),
   useMentionSuggestions: (query: string | null) => {
@@ -199,42 +201,55 @@ describe('CommentComposer anonymous takes', () => {
 });
 
 describe('CommentComposer retries', () => {
-  it('marks a resend after a failure, so an already-saved comment is reused', async () => {
+  it('reuses the request key for a retry of the same draft', async () => {
     const { type, input } = await setup();
     await type('Looks amazing');
     mockMutateAsync.mockRejectedValueOnce(new Error('timeout'));
     await fireEvent.press(screen.getByTestId('comment-send'));
-    // The draft survives the failure…
     expect(input().props.value).toBe('Looks amazing');
-    expect(mockMutateAsync.mock.calls[0]![0].retrySince).toBeNull();
 
     mockMutateAsync.mockResolvedValueOnce({});
     await fireEvent.press(screen.getByTestId('comment-send'));
-    // …and the resend says when the first attempt started.
-    expect(mockMutateAsync.mock.calls[1]![0].retrySince).toEqual(expect.stringMatching(/^\d{4}-\d\d-\d\dT/));
+    const first = mockMutateAsync.mock.calls[0]![0].requestId;
+    expect(first).toEqual(expect.any(String));
+    expect(mockMutateAsync.mock.calls[1]![0].requestId).toBe(first);
 
-    // A new comment after a success is a first attempt again.
+    // The next comment gets a new key.
     await type('Second comment');
     mockMutateAsync.mockResolvedValueOnce({});
     await fireEvent.press(screen.getByTestId('comment-send'));
-    expect(mockMutateAsync.mock.calls[2]![0].retrySince).toBeNull();
+    expect(mockMutateAsync.mock.calls[2]![0].requestId).not.toBe(first);
   });
 
-  it('treats an edited draft as a new comment, and bounds retries by the last success', async () => {
+  it('treats an edited draft as a new comment', async () => {
     const { type } = await setup();
-    await type('First');
-    mockMutateAsync.mockResolvedValueOnce({ createdAt: '2026-11-28T00:00:00Z' });
-    await fireEvent.press(screen.getByTestId('comment-send'));
-
     await type('Second');
     mockMutateAsync.mockRejectedValueOnce(new Error('timeout'));
     await fireEvent.press(screen.getByTestId('comment-send'));
-    expect(mockMutateAsync.mock.calls[1]![0].notBefore).toBe('2026-11-28T00:00:00Z');
-
-    // Edited after the failure: not a retry of the failed attempt.
     await type('Second, edited');
     mockMutateAsync.mockResolvedValueOnce({});
     await fireEvent.press(screen.getByTestId('comment-send'));
-    expect(mockMutateAsync.mock.calls[2]![0].retrySince).toBeNull();
+    expect(mockMutateAsync.mock.calls[1]![0].requestId).not.toBe(mockMutateAsync.mock.calls[0]![0].requestId);
+  });
+
+  it("won't post the same words anonymously after a failed send under your name", async () => {
+    mockAnonStatus = { available: true, open: true, name: 'Chef #03' };
+    const { type } = await setup();
+    await type('too salty');
+    mockMutateAsync.mockRejectedValueOnce(new Error('timeout'));
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByTestId('comment-as-anonymous'));
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    // Refused: it may already be posted under their name.
+    expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+
+    // Different words are fine.
+    await type('a bit salty');
+    mockMutateAsync.mockResolvedValueOnce({});
+    await fireEvent.press(screen.getByTestId('comment-send'));
+    expect(mockMutateAsync).toHaveBeenCalledTimes(2);
+    expect(mockMutateAsync.mock.calls[1]![0]).toMatchObject({ anonymous: true, body: 'a bit salty' });
   });
 });

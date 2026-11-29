@@ -3,6 +3,7 @@ import './crypto-polyfill';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
+import { clearRefreshedToken, setTokenRefresher, withAuthRetry } from './authRetry';
 import { fetchWithTimeout } from './fetchWithTimeout';
 import { EncryptedSessionStorage } from './secure-storage';
 
@@ -23,9 +24,20 @@ export const supabase: SupabaseClient = createClient(
       detectSessionInUrl: false,
       flowType: 'pkce',
     },
-    global: { fetch: fetchWithTimeout },
+    // A request refused with an expired token refreshes the session once and
+    // is sent again (see authRetry.ts).
+    global: { fetch: withAuthRetry(fetchWithTimeout) },
   },
 );
+
+setTokenRefresher(async () => {
+  const { data, error } = await supabase.auth.refreshSession();
+  return error ? null : (data.session?.access_token ?? null);
+});
+// A retry must never reuse a token from before a sign-out or account switch.
+supabase.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') clearRefreshedToken();
+});
 
 // Only refresh tokens while the app is in the foreground.
 if (Platform.OS !== 'web') {

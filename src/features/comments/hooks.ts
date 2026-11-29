@@ -70,10 +70,8 @@ export function useReplies(parentId: string, enabled: boolean) {
 }
 
 export interface SendComment {
-  /** When this draft's first (failed) attempt started; see NewComment.retrySince. */
-  retrySince?: string | null;
-  /** When the last comment sent from this composer was saved; see NewComment.notBefore. */
-  notBefore?: string | null;
+  /** The draft's request key, reused on retries (see NewComment.requestId). */
+  requestId?: string | null;
   body: string;
   reply?: ReplyTarget | null;
   mentionIds?: string[];
@@ -114,7 +112,7 @@ export function useAddComment(postId: string) {
   const { data: profile } = useMyProfile();
 
   return useMutation({
-    mutationFn: async ({ retrySince, notBefore, body, reply, mentionIds, media, anonymous }: SendComment) => {
+    mutationFn: async ({ requestId, body, reply, mentionIds, media, anonymous }: SendComment) => {
       if (anonymous) return addAnonymousTake(postId, { body, reply });
       const send = async () =>
         addComment(me, postId, {
@@ -122,8 +120,7 @@ export function useAddComment(postId: string) {
           reply,
           mentionIds,
           uploadId: media ? await ensureUpload(media) : null,
-          retrySince,
-          notBefore,
+          requestId,
         });
       try {
         const comment = await send();
