@@ -346,7 +346,18 @@ rollback, also mark the migration as reverted with
 `npx supabase migration repair --status reverted <version>` so a later push doesn't think it's
 still applied.
 
-## 10. Production deployment checklist (for approval; nothing done yet)
+## 10. Production deployment checklist
+
+**Status (2026-11-29):** PRs #16 and #17 merged; both migrations pushed at 07:12 UTC with the
+owner's approval (hashes unchanged). Post-deploy read-only checks passed (definer, owner,
+`search_path`, grants, comments objects, advisors: no errors, 5 new warnings as described in
+PROGRESS.md). Owner's phone smoke test passed. First live means (one session): `discover_posts` 105 ms (13 calls), `taste_posts` 75 ms, `taste_topics` 49 ms, `trending_taxonomy` 17 ms; no app errors. Pending: acceptance-criteria comparison after a week of
+traffic, app release, staged load test.
+
+Baseline `pg_stat_statements` (cumulative since 2026-10-25, taken just before the push):
+`discover_posts` 387–464 ms mean on the busiest shapes (4,253 and 1,374 calls),
+`taste_posts` 1,476 ms (147), `taste_topics` 1,151 ms (131), `trending_taxonomy` 1,082 ms (217).
+The same query ids are compared after deploy, using deltas.
 
 **Before**
 1. Approve these exact files (hashes above). Merge PR #16, then this branch's PR, after CI passes.
@@ -396,3 +407,43 @@ still applied.
 
 **Rollback triggers:** any report of seeing a post you shouldn't (roll back `20261128000001`
 right away), Discover errors above baseline, or comment insert errors above 1%.
+
+## Local load test (2026-11-30)
+
+Throwaway PostgreSQL 17.11 + PostgREST 16.6 on a Mac (M2), synthetic data only, pool of 10
+(assumed), production's main Postgres settings. "Before" has no 20261128 migrations, "after" has
+both. Each run is 40 s of people opening Discover about every 10 s, reading and posting comments.
+Ranges show the two repeats. "Old" is today's app request pattern.
+
+| Data, old app pattern | People | Discover p50 before → after | Discover p95 before → after | Opens with a failure before → after | Comments saved before → after |
+| --- | --- | --- | --- | --- | --- |
+| 100 people / 200 posts | 25 | 143–149 → 47–49 ms | 294–371 → 76–79 ms | 0 → 0 | all → all |
+| 100 people / 200 posts | 100 | 5.8–6.8 s → 39–40 ms | 10.8–12.3 s → 88–106 ms | 70 of 460 → 0 of 915 | 486/489 → 894/894 |
+| Same, background-priority CPU | 25 | 8.3–8.6 s → 285–355 ms | 12.1–12.3 → 0.8–1.4 s | 16 of 95 → 0 of 213 | 95/95 → 220/220 |
+| Same, background-priority CPU | 50 | 11.9–12.2 → 1.6–2.0 s | 18.5–19.2 → 4.8–4.9 s | 119 of 136 → 0 of 324 | 59/75 → 356/356 |
+| 2,000 people / 10,000 posts | 25 | 12.9 s (one run) → 261–275 ms | 20.3 s (one run) → 449–538 ms | 42 of 42 → 0 of 211 | 4/7 → 221/221 |
+| 2,000 people / 10,000 posts | 50 | 10.0 s → 0.7–0.8 s | 18.3–20.4 → 2.7–8.2 s | 209 of 209 → 1 of 343 | 1/20 → 381/381 |
+| 2,000 people / 10,000 posts | 100 | 10.0 s → 7.5–9.4 s | 16.4–17.7 → 12.1–14.2 s | 523 of 523 → 133 of 382 | 5/15 → 363/371 |
+
+- **Criterion met:** at 25 and 50 people on "after", every comment saved in every dataset and both
+  app patterns, once the rate-limit artefact below was removed. **Not met at 100 people / 10,000
+  posts:** old pattern 200/203 and 163/168 (97.0%), new pattern 195/200 (97.5%) and 200/202.
+- **Privacy:** 1,449,467 returned rows checked against unmigrated RLS in valid runs: 0 leaks. A
+  control that swaps people's permissions reported leaks, so the check can fail. No acknowledged
+  comment was lost, and there were no duplicate bodies.
+- **Client limiter (PR #16, "new" pattern):** no clear benefit on "after". At 50 people on the big
+  data its p95 was 7.9–9.1 s (old 2.7–8.2 s); on the slow CPU it was better (one valid clean run:
+  p50 0.9 s, p95 2.5 s).
+- **Next bottleneck:** `discover_posts` by total time, then `taste_posts` on large data.
+- **Duplicate comments, true parallel HTTP:** same key 10 at once × 300: one row every time; lost
+  response then retry: 200/200 one row; impersonation 20/20 refused; counters right on 60/60 posts;
+  0 deadlocks. Controls: no key (1.1.0 app) duplicated 20/20; unique index removed duplicated 30/30.
+
+Discarded: the first full matrix and every run where the Mac slept (10 in the main run, 10 in the
+rerun). The first slow-CPU runs hit the app's own 60-comments-an-hour limit, because 100 fake people
+kept commenting across runs; they were rerun with the test's comments cleared. Two cells have one
+valid run: big/25/old/before, and slow-CPU/50/new/after in the clean rerun.
+
+Limits: not Supabase's hardware, network, pooler or PostgREST version (production: 14.18); no Auth,
+Storage or Realtime; suggested people and the feed weren't simulated. The load generator shared the
+Mac. Use it as a before/after comparison, not a capacity promise.
