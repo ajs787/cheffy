@@ -2054,3 +2054,28 @@ the app release (request keys, token retry), and the staged load test.
 - True parallel-insert test (needs staging).
 - Device tests (Xcode missing).
 - Production query plans (the CLI can't switch roles read-only).
+
+## Release 1.1.1 (2026-12-02, branch `release-1.1.1`; not built yet)
+
+Version bumped from 1.1.0 (live, build 16 from `5640bf2`). The build number comes from EAS
+(`autoIncrement`, remote source). No native changes since build 16: `package.json` dependencies,
+`app.json` plugins and `eas.json` are unchanged, so a production build is enough.
+
+**In this build** (PRs #14, #16, #17; database side already live):
+- "Plate" as a Cooking dish type.
+- Comments carry a request key, so a retry never creates a duplicate (needs the
+  `20261128000002` index, live since 2026-11-29).
+- Clearer messages when a photo comment fails.
+- One automatic retry when the server says the login token expired.
+- Discover sends at most three requests at a time and fewer category tiles at once.
+
+**Draft "What's New":** Comments are more reliable: no more double posts on a weak connection.
+Added Plate as a dish type, plus faster Discover and fewer sign-in hiccups.
+
+**Release check (2026-12-02):** `npm run check` passed (626 tests, 1 skipped); all 39 migrations
+live, 0 advisor errors; no secrets tracked; `anonymous_takes.mode` is `all`. `expo-doctor` lists
+24 patch updates, the same versions 1.1.0 shipped with; left for a separate, device-tested release.
+
+**Still to do:** production build and TestFlight upload (when the owner asks); phone check of
+posting a comment, Discover, and the token retry after the app sat overnight; the owner submits
+to App Store Review.
