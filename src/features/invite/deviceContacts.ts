@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { Platform, Share } from 'react-native';
 
 import { toAccess, toInviteContacts, type ContactsAccess, type InviteContact } from './contacts';
+import { isSentShare } from './invites';
 
 /**
  * Native side of contact invites. Reads the address book on device only —
@@ -38,6 +39,23 @@ function getSms(): SmsModule | null {
       : null;
   }
   return smsModule;
+}
+
+/** True when this phone can open a prefilled text (iMessage/SMS). */
+export async function canText(): Promise<boolean> {
+  const SMS = getSms();
+  return !!SMS && (await SMS.isAvailableAsync());
+}
+
+/**
+ * Opens a blank-recipient text with the invite, for the person to address
+ * and send themselves. 'sent' only when iOS says it was sent.
+ */
+export async function textInvite(message: string): Promise<InviteResult> {
+  const SMS = getSms();
+  if (!SMS) return 'cancelled';
+  const { result } = await SMS.sendSMSAsync([], message);
+  return result;
 }
 
 /** False when this build can't read contacts (needs the latest app build). */
@@ -89,6 +107,6 @@ export async function inviteContact(contact: InviteContact, message: string): Pr
     const { result } = await SMS.sendSMSAsync([contact.phone], message);
     return result;
   }
-  const result = await Share.share({ message });
-  return result.action === Share.sharedAction ? 'sent' : 'cancelled';
+  // Copying or saving from the sheet isn't a sent invite.
+  return isSentShare(await Share.share({ message })) ? 'sent' : 'cancelled';
 }
