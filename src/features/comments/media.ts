@@ -26,8 +26,8 @@ interface Rendered {
  * ever load the thumb.
  */
 export const MEDIA_SIZES = {
-  photo: { full: 1600, thumb: 480, format: SaveFormat.JPEG, mime: 'image/jpeg', ext: 'jpg' },
-  sticker: { full: 512, thumb: 256, format: SaveFormat.PNG, mime: 'image/png', ext: 'png' },
+  photo: { full: 1600, thumb: 480, format: SaveFormat.JPEG },
+  sticker: { full: 512, thumb: 256, format: SaveFormat.PNG },
 } as const;
 
 /** The box an image fits into in a thread (aspect kept, never upscaled). */
@@ -80,6 +80,23 @@ export class MediaUploadError extends Error {
 }
 
 /**
+ * The multipart body for the comment-media Edge Function. Files are added as
+ * expo-file-system `File`s, which the request reads as bytes. The React
+ * Native `{ uri, name, type }` form doesn't work here: since SDK 58 the global
+ * `fetch` is Expo's, which refuses it ("Unsupported FormDataPart
+ * implementation") before anything is sent. That's why no photo or sticker
+ * comment ever reached the server in 1.1.0 and 1.1.1.
+ */
+export function uploadForm(id: string, kind: CommentMediaKind, fullUri: string, thumbUri: string): FormData {
+  const form = new FormData();
+  form.append('id', id);
+  form.append('kind', kind);
+  form.append('full', new File(fullUri));
+  form.append('thumb', new File(thumbUri));
+  return form;
+}
+
+/**
  * Sends the files to the comment-media Edge Function, which checks the real
  * bytes and stores them. The id is chosen here so a retry after a lost
  * response returns the same upload instead of making a second one.
@@ -94,14 +111,7 @@ export async function uploadMedia(id: string, draft: DraftMedia): Promise<{ id: 
     console.warn('comment media: prepare failed', draft.kind, error);
     throw new MediaPrepareError(error);
   }
-  const { full, thumb } = prepared;
-  const size = MEDIA_SIZES[draft.kind];
-  const form = new FormData();
-  form.append('id', id);
-  form.append('kind', draft.kind);
-  // React Native's FormData streams files from disk by uri.
-  form.append('full', { uri: full.uri, name: `full.${size.ext}`, type: size.mime } as unknown as Blob);
-  form.append('thumb', { uri: thumb.uri, name: `thumb.${size.ext}`, type: size.mime } as unknown as Blob);
+  const form = uploadForm(id, draft.kind, prepared.full.uri, prepared.thumb.uri);
 
   const { data, error } = await supabase.functions.invoke<{ id: string }>('comment-media', { body: form });
   if (error) {
@@ -116,7 +126,12 @@ export async function uploadMedia(id: string, draft: DraftMedia): Promise<{ id: 
         // Not JSON: keep the generic message.
       }
     }
-    throw status ? new MediaUploadError(message, status) : error;
+    if (status) throw new MediaUploadError(message, status);
+    // No HTTP response (offline, timeout, or the request couldn't be built):
+    // nothing reached the server, so log the cause for a device bug report.
+    // Rethrow the cause (e.g. TimeoutError), so the toast says what happened.
+    console.warn('comment media: request failed', error, context);
+    throw context instanceof Error ? context : error;
   }
   if (!data?.id) throw new MediaUploadError('upload failed', 500);
   return data;

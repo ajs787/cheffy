@@ -69,3 +69,45 @@ checked read-only.
 
 Storage policies, bucket privacy, RLS, the Edge Function and the upload limits are
 unchanged. The audit found no weakness in them, and no request ever reached them.
+
+## Root cause found (2026-12-03, branch `comment-media-upload-fix`)
+
+**Owner's TestFlight test (1.1.1, build 17):** a photo from the library and a keyboard sticker
+both fail with "Couldn't post your comment. Your draft is still here."
+
+**Production (read-only, 24 h of gateway logs):** no `/functions/v1/` request at all and no failed
+POST, so the phone gave up before sending anything. It wasn't a picture-preparation failure
+either, since that shows a different message.
+
+**Cause:** since Expo SDK 58 the global `fetch` is Expo's (`expo/src/winter/runtime.native.ts`). Its
+multipart encoder (`expo/src/winter/fetch/convertFormData.ts`) refuses React Native's
+`{ uri, name, type }` file parts with "Unsupported FormDataPart implementation". `uploadMedia`
+built the upload that way, so `functions.invoke` failed locally and the generic message appeared.
+Post photos and avatars don't use multipart: they send `File.arrayBuffer()` to Storage, which is
+why they still work.
+
+**Fix:**
+- The two files are appended as expo-file-system `File`s, which implement `Blob` and are read as
+  bytes (`uploadForm` in `src/features/comments/media.ts`).
+- A failure with no server response now rethrows its cause and logs it. A timeout shows the
+  timeout message instead of the generic one.
+- `classifyError` recognises Expo fetch's "fetch failed: …" errors as offline/unreachable. This
+  applies app-wide: before, every connection failure in 1.1.x fell through to the generic message.
+
+**Checks:**
+- `npm run check` passes: 631 tests, 1 skipped.
+- New tests run Expo's real encoder:
+  - the new body has both files as named parts with the right content type (photo JPEG, sticker PNG)
+  - the old `{ uri }` form is refused with the exact error
+  - a timeout reaches the user as a timeout
+  - Expo fetch errors classify as offline/unreachable
+- Deno 2.5 (the Edge runtime) parses a body in Expo's exact format: both parts are `File`s with
+  the right bytes.
+- Quality review: 2 findings, both addressed. Error messages were fixed. The test keeps a small
+  stand-in for the app's FormData, because Expo's patched one doesn't iterate under Jest.
+
+**Not verified yet:**
+- The full path on a phone. That needs a new build with this fix, then the photo, sticker,
+  media-only, reply and second-account checks above.
+- The Edge Function and Storage policies have never received a real request in production, so the
+  first device test is also their first live test.

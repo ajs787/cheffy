@@ -14,6 +14,14 @@ describe('classifyError', () => {
     expect(classifyError(lost)).toBe('unreachable');
   });
 
+  it('recognises a connection failure from Expo fetch', () => {
+    const lost = new Error('fetch failed: The Internet connection appears to be offline.');
+    setDeviceOnline(false);
+    expect(classifyError(lost)).toBe('offline');
+    setDeviceOnline(true);
+    expect(classifyError(lost)).toBe('unreachable');
+  });
+
   it('treats Supabase 5xx as the server, not the phone', () => {
     expect(classifyError(retryable(503))).toBe('unavailable');
     expect(classifyError(retryable(502))).toBe('unavailable');
