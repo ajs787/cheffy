@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { useUserId } from '@/features/auth/store';
 import { isNetworkError, toUserMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/query/keys';
+import { LINK_OPENED_KEY, logGrowthEvent } from '@/features/invite/invites';
 import { toast } from '@/stores/toast';
 
 import {
@@ -62,6 +63,7 @@ export function useRedeemInviteCode() {
     onSuccess: () => {
       toast.success('Invite code applied — your friend thanks you');
       void qc.invalidateQueries({ queryKey: unlocksKey });
+      void qc.invalidateQueries({ queryKey: ['users', 'inviter'] });
     },
     onError: (error) => toast.error(toUserMessage(error, 'Couldn’t use that code.')),
   });
@@ -107,6 +109,11 @@ export function useRedeemPendingInvite() {
   useEffect(() => {
     if (!me) return;
     void (async () => {
+      // An invite link opened the app before this person was signed in: count it now.
+      if (await AsyncStorage.getItem(LINK_OPENED_KEY).catch(() => null)) {
+        await AsyncStorage.removeItem(LINK_OPENED_KEY).catch(() => undefined);
+        logGrowthEvent('referral_link_opened');
+      }
       const code = await AsyncStorage.getItem('cheffy-pending-invite').catch(() => null);
       if (!code) return;
       const forget = () => AsyncStorage.removeItem('cheffy-pending-invite').catch(() => undefined);
@@ -115,6 +122,8 @@ export function useRedeemPendingInvite() {
         await forget();
         toast.success('Welcome! Your friend has been credited for inviting you.');
         void qc.invalidateQueries({ queryKey: unlocksKey });
+        // Shows who invited them (welcome step, Find Friends).
+        void qc.invalidateQueries({ queryKey: ['users', 'inviter'] });
       } catch (error) {
         // Offline: keep the code and try again next launch. Otherwise the
         // server said no (not a new account, already used…) — drop it quietly.
