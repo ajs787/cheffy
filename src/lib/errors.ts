@@ -66,6 +66,8 @@ export function classifyError(error: unknown): ErrorKind {
     message.includes('failed to fetch') ||
     message.includes('network error') ||
     message.includes('load failed') ||
+    // Expo's fetch (the global fetch since SDK 58): "fetch failed: <native reason>".
+    message.startsWith('fetch failed') ||
     (e.name === 'AuthRetryableFetchError' && (status === 0 || status === undefined));
   if (transport) return deviceOnline ? 'unreachable' : 'offline';
   return 'other';

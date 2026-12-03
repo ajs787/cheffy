@@ -2055,7 +2055,7 @@ the app release (request keys, token retry), and the staged load test.
 - Device tests (Xcode missing).
 - Production query plans (the CLI can't switch roles read-only).
 
-## Release 1.1.1 (2026-12-02, branch `release-1.1.1`; not built yet)
+## Release 1.1.1 (2026-12-02, PR #19; build 17 uploaded to App Store Connect)
 
 Version bumped from 1.1.0 (live, build 16 from `5640bf2`). The build number comes from EAS
 (`autoIncrement`, remote source). No native changes since build 16: `package.json` dependencies,
@@ -2076,6 +2076,10 @@ Added Plate as a dish type, plus faster Discover and fewer sign-in hiccups.
 live, 0 advisor errors; no secrets tracked; `anonymous_takes.mode` is `all`. `expo-doctor` lists
 24 patch updates, the same versions 1.1.0 shipped with; left for a separate, device-tested release.
 
-**Still to do:** production build and TestFlight upload (when the owner asks); phone check of
+**Built and uploaded (2026-12-02):** EAS build `08717cf6` (1.1.1, build 17, commit `7bffb0d`), uploaded to App Store Connect for TestFlight; not submitted for review.
+
+**Blocker found in TestFlight (2026-12-03):** photo and sticker comments fail in build 17. Cause and fix: branch `comment-media-upload-fix`, see COMMENT_MEDIA_TEST_REPORT.md. Build 17 should not go to review; 1.1.1 needs a new build with the fix.
+
+**Still to do:** phone check of
 posting a comment, Discover, and the token retry after the app sat overnight; the owner submits
 to App Store Review.
