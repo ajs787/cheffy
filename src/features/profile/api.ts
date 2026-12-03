@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 
 import { unwrap } from '@/lib/errors';
 import { parseInstagram } from '@/utils/instagram';
-import { prepareAvatar } from '@/lib/images';
+import { prepareAvatar, type AvatarDraft } from '@/lib/images';
 import { supabase } from '@/lib/supabase/client';
 import { BUCKETS, removeFiles, uploadImageFile } from '@/lib/supabase/storage';
 import type { Profile, ProfileStats, ProfileWithViewer } from '@/types/models';
@@ -79,8 +79,8 @@ export async function isUsernameAvailable(username: string): Promise<boolean> {
 }
 
 /** Uploads the circle crop and the original framing; returns both paths. */
-async function uploadAvatar(userId: string, localUri: string): Promise<{ square: string; original: string }> {
-  const prepared = await prepareAvatar(localUri);
+async function uploadAvatar(userId: string, draft: AvatarDraft): Promise<{ square: string; original: string }> {
+  const prepared = await prepareAvatar(draft);
   const id = Crypto.randomUUID();
   const square = `${userId}/${id}.jpg`;
   const original = `${userId}/${id}_original.jpg`;
@@ -103,12 +103,12 @@ export interface ProfileInput {
   bio: string;
   /** As typed: username, @username or profile link ('' removes it). */
   instagram?: string;
-  /** Local file to upload, null to remove, undefined to keep. */
-  avatarLocalUri?: string | null;
+  /** New photo to upload, null to remove, undefined to keep. */
+  avatar?: AvatarDraft | null;
 }
 
 export async function createProfile(userId: string, input: ProfileInput): Promise<Profile> {
-  const avatar = input.avatarLocalUri ? await uploadAvatar(userId, input.avatarLocalUri) : null;
+  const avatar = input.avatar ? await uploadAvatar(userId, input.avatar) : null;
   const row = unwrap(
     await supabase
       .from('profiles')
@@ -130,11 +130,12 @@ export async function createProfile(userId: string, input: ProfileInput): Promis
 export async function updateProfile(userId: string, current: Profile, input: ProfileInput): Promise<Profile> {
   let avatarPath = current.avatarPath;
   let originalPath = current.avatarOriginalPath;
-  if (input.avatarLocalUri) {
-    const uploaded = await uploadAvatar(userId, input.avatarLocalUri);
+  if (input.avatar) {
+    // Uploaded first: if this fails the profile keeps its current photo.
+    const uploaded = await uploadAvatar(userId, input.avatar);
     avatarPath = uploaded.square;
     originalPath = uploaded.original;
-  } else if (input.avatarLocalUri === null) {
+  } else if (input.avatar === null) {
     avatarPath = null;
     originalPath = null;
   }

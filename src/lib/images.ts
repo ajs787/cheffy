@@ -33,31 +33,83 @@ export async function preparePostImage(
   return { full, thumb };
 }
 
-/** The largest centered square inside a width × height image (pure). */
-export function centerSquare(width: number, height: number) {
-  const size = Math.min(width, height);
+/** A square crop as fractions of the image (0–1), so it holds at any resolution. */
+export interface NormalizedCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The crop in pixels of a width × height image: whole pixels, square, and
+ * always inside the image (pure).
+ */
+export function pixelCrop(crop: NormalizedCrop, size: { width: number; height: number }) {
+  const side = Math.max(
+    1,
+    Math.min(Math.round(crop.width * size.width), Math.round(crop.height * size.height), size.width, size.height),
+  );
+  const within = (value: number, max: number) => Math.min(Math.max(0, value), max);
   return {
-    originX: Math.round((width - size) / 2),
-    originY: Math.round((height - size) / 2),
-    width: size,
-    height: size,
+    originX: within(Math.round(crop.x * size.width), size.width - side),
+    originY: within(Math.round(crop.y * size.height), size.height - side),
+    width: side,
+    height: side,
   };
 }
 
 /**
- * A profile photo as two files: a centered square for the circle, and the
- * original framing (long side ≤ 1440) for viewing it enlarged.
+ * The circle part of a profile photo, as the person framed it: a square JPEG,
+ * at most 512 px (never upscaled). Re-encoding strips EXIF such as location.
  */
-export async function prepareAvatar(
+export async function cropAvatarSquare(
   uri: string,
-): Promise<{ square: PreparedImage; original: PreparedImage }> {
-  const source = await ImageManipulator.manipulate(uri).renderAsync();
-  const { width, height } = source;
-  const original = await resizeJpeg(uri, Math.max(width, height), FULL_IMAGE_WIDTH, 0.82);
-
-  const context = ImageManipulator.manipulate(uri).crop(centerSquare(width, height));
-  if (Math.min(width, height) > AVATAR_WIDTH) context.resize({ width: AVATAR_WIDTH });
+  crop: NormalizedCrop,
+  size: { width: number; height: number },
+): Promise<PreparedImage> {
+  const rect = pixelCrop(crop, size);
+  const context = ImageManipulator.manipulate(uri).crop(rect);
+  if (rect.width > AVATAR_WIDTH) context.resize({ width: AVATAR_WIDTH });
   const rendered = await context.renderAsync();
   const saved = await rendered.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
-  return { square: { uri: saved.uri, width: saved.width, height: saved.height }, original };
+  return { uri: saved.uri, width: saved.width, height: saved.height };
+}
+
+/**
+ * A photo's size as it decodes (upright, as cropping and resizing see it).
+ * The picker's own width/height can be before rotation on some devices, so
+ * the cropper uses this. The decoded bitmap is released straight away.
+ */
+export async function measureImage(uri: string): Promise<{ width: number; height: number }> {
+  const image = await ImageManipulator.manipulate(uri).renderAsync();
+  const size = { width: image.width, height: image.height };
+  image.release();
+  return size;
+}
+
+/** A new profile photo: the original file (and its size) and the framed circle made from it. */
+export interface AvatarDraft {
+  sourceUri: string;
+  sourceSize: { width: number; height: number };
+  square: PreparedImage;
+}
+
+/**
+ * A profile photo as two files: the framed square for the circle (already
+ * made by cropAvatarSquare), and the original framing (long side ≤ 1440) for
+ * viewing it enlarged.
+ */
+export async function prepareAvatar(
+  draft: AvatarDraft,
+): Promise<{ square: PreparedImage; original: PreparedImage }> {
+  const { width, height } = draft.sourceSize;
+  const context = ImageManipulator.manipulate(draft.sourceUri);
+  // By the long side, never upscaled.
+  if (Math.max(width, height) > FULL_IMAGE_WIDTH) {
+    context.resize(width >= height ? { width: FULL_IMAGE_WIDTH } : { height: FULL_IMAGE_WIDTH });
+  }
+  const rendered = await context.renderAsync();
+  const saved = await rendered.saveAsync({ compress: 0.82, format: SaveFormat.JPEG });
+  return { square: draft.square, original: { uri: saved.uri, width: saved.width, height: saved.height } };
 }

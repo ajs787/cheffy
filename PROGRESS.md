@@ -2083,3 +2083,60 @@ live, 0 advisor errors; no secrets tracked; `anonymous_takes.mode` is `all`. `ex
 **Still to do:** phone check of
 posting a comment, Discover, and the token retry after the app sat overnight; the owner submits
 to App Store Review.
+
+**Build 18 (2026-12-03):** PR #20 merged (`9dcf945`). EAS build `412c14f5` (1.1.1, build 18) finished
+finished and was uploaded to App Store Connect for TestFlight. Not submitted for review.
+
+## Phase B: profile photo cropping (2026-12-03, branch `profile-photo-crop`, not committed)
+
+**Before:** the library picker had no crop step. The circle used a centred square made on upload, so
+people couldn't choose what the circle showed.
+
+**Now:** after picking a photo, a full-screen "Move and Scale" step shows the photo under a circle,
+with the outside dimmed. Pinch zooms around the fingers, one finger drags, and double-tap resets.
+With VoiceOver, swipe up or down to zoom. Cancel leaves the profile as it was. Choose makes the
+square, which the form previews in the circle; Save uploads it. No new dependency: gesture-handler,
+reanimated, expo-image and expo-image-manipulator were already in use.
+
+- Geometry (`features/profile/avatarCrop.ts`, pure, worklet-safe): at zoom 1 the photo just covers
+  the circle (short side = diameter), so it isn't stretched and there are no empty corners. Zoom goes
+  up to 5×, less for small photos (the crop never goes below 160 source px), and not at all for tiny
+  ones. Moving and zooming spring back inside those limits.
+- The cropper uses the photo's size as it actually decodes (`measureImage`), not the picker's
+  reported size, which can be pre-rotation on some devices.
+- The crop is stored as fractions of the photo. `pixelCrop` (`lib/images.ts`) turns them into whole
+  pixels: always square and inside the image. `cropAvatarSquare` makes a JPEG of at most 512 px
+  (never upscaled; EXIF and location stripped).
+- The original framing is still uploaded for the enlarged view. It is now capped by its long side
+  (≤ 1440, never upscaled). Before, a portrait photo was sized by its width, so a 1080×1920 photo was
+  upscaled to 1440 wide.
+- The old photo stays until the upload succeeds. Both files are uploaded before the profile row
+  changes, and the old files are deleted only after it changes.
+- When the photo, name or username changes, saving refetches posts, comments, activity, people
+  lists, connections and rankings. They embed the avatar URL, and the old file is deleted. Before,
+  only posts were refetched; a bio-only edit refetches nothing extra.
+- Robustness:
+  - A drag never fights a pinch.
+  - Choose snaps to the exact framing it saves and locks the photo while it works.
+  - The error shows inside the cropper, because a toast would be hidden behind the modal.
+  - Dismissing with Android back while Choose is working doesn't apply the photo.
+  - The status bar is light on the dark stage.
+  - VoiceOver announces the zoom level.
+- New colour tokens: `cropStage`, `cropScrim`.
+- No database change, so there's no server flag. The feature is client-only, and reverting the
+  branch restores the old behaviour.
+
+**Tests:** `avatarCrop.test.ts` (tall, wide, square, small and tiny photos; drag; zoom; clamping) and
+`images.test.ts` (`pixelCrop`, including the old centred-square cases and out-of-range input).
+`images.test.ts` also covers the original's long-side resize. Quality and UI reviewers ran; confirmed
+findings were fixed.
+`npm run check` passed (641 tests, 1 skipped).
+Left as is: the cropper's ivory button bar (the native "Move and Scale" uses text buttons on the dark
+stage; it's a design call). The "Remove photo" link is shorter than 44 pt (this predates the branch).
+
+**Not verified:** on a simulator or phone. The simulator couldn't start because the Xcode licence
+needs accepting (`sudo xcodebuild -license`). To check on a device: gestures and feel; that the saved
+circle matches what was framed, using portrait, landscape, panorama, screenshot and HEIC photos;
+Cancel; a failed upload keeping the old photo; the new photo showing on profile, posts, comments and
+notifications; that the cropper opens reliably right after the photo picker closes; and preview
+sharpness when zoomed in on large photos.
