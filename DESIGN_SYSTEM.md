@@ -34,6 +34,7 @@ hairlines, one deep wine accent.
 | `textTertiary` | `#8C7B6E` | placeholders, disabled (non-essential) | 3.6:1 |
 | `border` / `borderStrong` | `#DFD3C3` / `#CDBEAA` | soft hairlines (inputs, chips) | — |
 | `danger` | `#A1261D` | destructive text and outlines | 6.7:1 |
+| `cropStage` / `cropScrim` | espresso / espresso at 72% | profile photo cropper: stage and the dimmed area outside the circle | — |
 
 Category dots: Cooking oxblood, Baking caramel `#B08452`, Drinks rose. Rating
 tiers: ≥ 8 oxblood, 6–7.9 caramel `#8C6534` (4.7:1), < 6 taupe `#8C7B6E`.

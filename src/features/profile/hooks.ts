@@ -62,9 +62,19 @@ export function useUpdateProfile() {
       return updateProfile(userId, current, input);
     },
     onSuccess: (profile) => {
+      const embedded =
+        !current ||
+        current.avatarPath !== profile.avatarPath ||
+        current.displayName !== profile.displayName ||
+        current.username !== profile.username;
       qc.setQueryData(queryKeys.profile(profile.id), profile);
-      // Names and avatars are embedded in posts and lists.
-      void qc.invalidateQueries({ queryKey: queryKeys.posts });
+      // Names and avatars are embedded in posts, comments, activity and
+      // people lists, and a replaced photo file is deleted: refetch them.
+      if (embedded) {
+        for (const prefix of [queryKeys.posts, ['comments'], ['activity'], ['users'], ['connections'], ['rankings']]) {
+          void qc.invalidateQueries({ queryKey: prefix });
+        }
+      }
       void qc.invalidateQueries({ queryKey: [...queryKeys.profile(profile.id), 'viewer'] });
     },
   });
