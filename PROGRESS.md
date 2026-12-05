@@ -2141,7 +2141,69 @@ Cancel; a failed upload keeping the old photo; the new photo showing on profile,
 notifications; that the cropper opens reliably right after the photo picker closes; and preview
 sharpness when zoomed in on large photos.
 
-## Phase D: community ratings, "Rate the look" (2026-12-05, branch `community-ratings`, not committed)
+## Phase C: friend-invitation onboarding (2026-12-03, branch `invite-onboarding`, PR #22)
+
+Most of the invite system already existed: share sheet, contacts, codes, `cheffy.me` Universal
+Links, Find Friends and referral credit. This phase adds the early onboarding step, honest
+counting, the inviter connection and measurement. Full guide: INVITATION_FLOW_GUIDE.md.
+
+- **Welcome step, once** (`src/app/(app)/welcome-invite.tsx`), right after profile setup:
+  - Copy: "Good food is better with friends." and "N of 3 invites".
+  - Actions: Invite Friends (share sheet), Text a friend (blank-recipient SMS), Invite from contacts.
+  - "Invited you" with the inviter and a Follow button, or invite-code entry for people who
+    installed from the App Store.
+  - Exits: Find friends on Cheffy, or Maybe Later / Continue.
+  - It's triggered only by creating a profile, for that account, so it's never shown again or
+    forced later.
+- **Honest counting:**
+  - An invite counts only when iOS reports it sent. Copy, Print, Save to Files, Notes and
+    Reminders don't count.
+  - Text and contacts count only on `sent`.
+  - Contact invites now include the invite code (they didn't before).
+- **Inviter:**
+  - `my_inviter()` shows only the referred person who invited them, and returns nothing after a
+    block (either way), suspension or ban.
+  - Shown on the welcome step and first in Find Friends until followed.
+  - It's cached under `['users', …]`, so Follow updates in place.
+- **Measurement:** private `growth_events` (screen viewed, invite started, invite confirmed, link
+  opened) via `log_growth_event` (60/hour cap). Sign-ups, first follows and first interactions are
+  counted from their own tables. Report SQL is in the guide.
+- **Switch:** `app_config` `invites.onboarding_enabled` (default on). Until the migration is pushed
+  the switch reads as off, so the step stays hidden and logging fails quietly.
+- **Re-entry points:** an Invite button on your own profile (new). Settings, the Home banner, empty
+  states and Find Friends already had them.
+- **Copy fix:** the Find Friends invite card claimed the link "keeps your code" through an install.
+  It doesn't (there's no deferred deep linking); the text now says the code is in the message.
+- Removed the unused `shareInvite`.
+
+**Migration** `20261203000001_invite_onboarding` is additive: one table, three functions, one
+config row. **Not pushed; needs the owner's yes.**
+- DB audit: it's the only pending migration. Live advisors show nothing new from this branch.
+  `visible_posts`' mutable search_path warning predates it (Phase A.2, intentional, not callable by
+  clients).
+
+**Tests:** `tests/db/invite-onboarding.test.ts` (9 cases: switch, event validation and privacy,
+hourly cap, signed-out and anon denied, inviter visibility for each party, block, suspension,
+ban), and `src/features/invite/invites.test.ts` (labels, honest share detection, per-account
+counter). Security, quality and UI reviewers ran; confirmed findings were fixed:
+- the route clash with the signed-out `/welcome`;
+- the inviter row's Follow not updating;
+- early invites missing the code;
+- a stale welcome flag across accounts;
+- double-tap presentation;
+- keyboard covering code entry;
+- the iOS VoiceOver announcement;
+- caption contrast;
+- the content jump when the inviter loads.
+
+`npm run check` passed (645 tests, 1 skipped).
+
+**Not verified on a device:** the welcome step after a real sign-up; share and text counting on
+iOS; the inviter row after a real redemption; code entry; small-phone layout. Not built: deferred
+deep links, an "a friend joined" notification for the inviter (1.0/1.1 may not handle a new type),
+contact matching.
+
+## Phase D: community ratings, "Rate the look" (2026-12-05, branch `community-ratings`, PR #23)
 
 Status: IMPLEMENTED BUT NOT FULLY VERIFIED. Full spec: COMMUNITY_RATINGS_SPEC.md.
 

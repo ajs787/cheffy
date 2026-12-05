@@ -6,6 +6,7 @@ import { ProfileForm } from '@/features/profile/components/ProfileForm';
 import { useCreateProfile } from '@/features/profile/hooks';
 import { suggestUsername } from '@/features/profile/schemas';
 import { haptics } from '@/lib/haptics';
+import { useWelcomeInviteStore } from '@/stores/welcomeInvite';
 
 export default function OnboardingScreen() {
   const session = useSession();
@@ -33,7 +34,14 @@ export default function OnboardingScreen() {
         initialAvatarUrl={null}
         submitLabel="Start cooking"
         onSubmit={async (input) => {
-          await createProfile.mutateAsync(input);
+          // Set first: creating the profile switches straight to the app.
+          useWelcomeInviteStore.setState({ pendingFor: session?.user.id ?? null });
+          try {
+            await createProfile.mutateAsync(input);
+          } catch (error) {
+            useWelcomeInviteStore.setState({ pendingFor: null });
+            throw error;
+          }
           haptics.success();
         }}
       />

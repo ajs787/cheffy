@@ -2,6 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
+import { useAuthStore } from '@/features/auth/store';
+import { LINK_OPENED_KEY, logGrowthEvent } from '@/features/invite/invites';
+
 export const PENDING_INVITE_KEY = 'cheffy-pending-invite';
 
 /**
@@ -13,6 +16,9 @@ export default function InviteLinkScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const [saved, setSaved] = useState(false);
   useEffect(() => {
+    // Counted now if signed in, otherwise once they are (useRedeemPendingInvite).
+    if (useAuthStore.getState().session) logGrowthEvent('referral_link_opened');
+    else void AsyncStorage.setItem(LINK_OPENED_KEY, '1').catch(() => undefined);
     const clean = (code ?? '').trim().toUpperCase();
     const save = /^[A-Z0-9]{8}$/.test(clean)
       ? AsyncStorage.setItem(PENDING_INVITE_KEY, clean).catch(() => undefined)
