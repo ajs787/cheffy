@@ -6,8 +6,12 @@ import { colors, fonts, HAIRLINE, MAX_FONT_SCALE, radii, spacing } from '@/theme
 
 import { useRedeemInviteCode } from '../hooks';
 
-/** "Joined because of a friend?" — new accounts credit who invited them. */
-export function RedeemInviteCode() {
+/**
+ * "Joined because of a friend?" — new accounts credit who invited them.
+ * `autoFocus` when it opens from a tap; `showLabel={false}` when the screen
+ * already asked the question.
+ */
+export function RedeemInviteCode({ autoFocus = false, showLabel = true }: { autoFocus?: boolean; showLabel?: boolean }) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [code, setCode] = useState('');
   const redeem = useRedeemInviteCode();
@@ -22,12 +26,15 @@ export function RedeemInviteCode() {
   }
   return (
     <View style={styles.container}>
-      <AppText variant="overline" color="textSecondary">
-        Joined because of a friend?
-      </AppText>
+      {showLabel ? (
+        <AppText variant="overline" color="textSecondary">
+          Joined because of a friend?
+        </AppText>
+      ) : null}
       <View style={styles.row}>
         <TextInput
           ref={input}
+          autoFocus={autoFocus}
           onChangeText={setCode}
           placeholder="Their invite code"
           placeholderTextColor={colors.textTertiary}

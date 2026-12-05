@@ -50,12 +50,3 @@ export function inviteMessage(
   ];
   return lines.filter(Boolean).join('\n\n');
 }
-
-/** Opens the system share sheet (Messages, Instagram, WhatsApp, Mail, Copy…). */
-export async function shareInvite(
-  inviter: { id: string; username: string },
-  code?: string | null,
-): Promise<boolean> {
-  const result = await Share.share({ message: inviteMessage(inviter, { code }) });
-  return result.action === Share.sharedAction;
-}

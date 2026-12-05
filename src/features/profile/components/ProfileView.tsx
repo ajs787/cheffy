@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Ban, Ellipsis, Lock, Settings, UserX } from 'lucide-react-native';
+import { Ban, Ellipsis, Lock, Settings, UserPlus, UserX } from 'lucide-react-native';
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -48,7 +48,10 @@ export function ProfileView({ userId, isOwn, isTabRoot = false, initialTab }: Pr
   const [menuOpen, setMenuOpen] = useState(false);
 
   const settingsButton = (
-    <IconButton icon={Settings} label="Settings" onPress={() => router.push('/settings')} />
+    <>
+      <IconButton icon={UserPlus} label="Invite friends" onPress={() => router.push('/invite')} />
+      <IconButton icon={Settings} label="Settings" onPress={() => router.push('/settings')} />
+    </>
   );
   // Every profile shows "@username" up top (read from the profile query, so a
   // changed handle shows right away). Profile tab: settings, no Back; pushed: Back.
