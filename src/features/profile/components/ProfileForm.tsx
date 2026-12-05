@@ -8,6 +8,7 @@ import { ControlledInput } from '@/components/shared/ControlledInput';
 import { AppButton, AppText } from '@/components/ui';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { toUserMessage } from '@/lib/errors';
+import type { AvatarDraft } from '@/lib/images';
 import { colors, spacing, strokes } from '@/theme';
 
 import { isUsernameAvailable, type ProfileInput } from '../api';
@@ -32,8 +33,10 @@ export function ProfileForm({
   submitLabel,
   onSubmit,
 }: ProfileFormProps) {
-  const [avatar, setAvatar] = useState<{ uri: string | null; changed: boolean }>({
+  // `uri` is what the circle shows: the saved photo, or the new framed square.
+  const [avatar, setAvatar] = useState<{ uri: string | null; draft: AvatarDraft | null; changed: boolean }>({
     uri: initialAvatarUrl,
+    draft: null,
     changed: false,
   });
   const [checked, setChecked] = useState<{ username: string; available: boolean } | null>(null);
@@ -79,7 +82,7 @@ export function ProfileForm({
     try {
       await onSubmit({
         ...values,
-        avatarLocalUri: avatar.changed ? avatar.uri : undefined,
+        avatar: avatar.changed ? avatar.draft : undefined,
       });
     } catch (error) {
       const message = toUserMessage(error);
@@ -100,8 +103,8 @@ export function ProfileForm({
       <AvatarPicker
         uri={avatar.uri}
         name={displayName}
-        onPick={(uri) => setAvatar({ uri, changed: true })}
-        onRemove={avatar.uri ? () => setAvatar({ uri: null, changed: true }) : undefined}
+        onPick={(draft) => setAvatar({ uri: draft.square.uri, draft, changed: true })}
+        onRemove={avatar.uri ? () => setAvatar({ uri: null, draft: null, changed: true }) : undefined}
       />
       <ControlledInput
         control={control}

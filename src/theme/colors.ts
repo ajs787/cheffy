@@ -42,6 +42,9 @@ export const colors = {
 
   overlay: 'rgba(59, 42, 34, 0.45)',
   imageScrim: 'rgba(59, 42, 34, 0.38)',
+  /** Profile photo cropper: espresso stage, and the dimmed area outside the circle. */
+  cropStage: brand.espresso,
+  cropScrim: 'rgba(59, 42, 34, 0.72)',
 } as const;
 
 export type ColorToken = keyof typeof colors;
