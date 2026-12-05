@@ -110,6 +110,16 @@ describe('notifications', () => {
     expect(mapNotification(row('comment_mention'))).toBeNull();
   });
 
+  it('describe community ratings without a score and open the post', () => {
+    // Always anonymous: no actor, and "The community" whether one or many rated.
+    const item = mapNotification(row('community_rating', { post, actor: null, actor_id: null }))!;
+    expect(actorName(item)).toBe('The community');
+    expect(describeItem(item)).toBe('rated the look of your Iced Matcha');
+    expect(activityTarget(item)).toEqual({ pathname: '/post/[id]', params: { id: 'p' } });
+    // Dropped once the post can't be seen.
+    expect(mapNotification(row('community_rating', { actor: null, actor_id: null }))).toBeNull();
+  });
+
   it('show picture-only comments as words', () => {
     const item = mapNotification(row('comment', { post, comment: { body: '', media_kind: 'sticker' } }))!;
     expect(item.commentBody).toBe('Sent a sticker');

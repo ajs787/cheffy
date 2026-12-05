@@ -418,6 +418,8 @@ export function useBlockUser() {
       void invalidateAfterGraphChange(qc, userId);
       void qc.invalidateQueries({ queryKey: queryKeys.blocked });
       void qc.invalidateQueries({ queryKey: queryKeys.profileStats(me) });
+      // A block removes both people's look ratings of each other's posts.
+      void qc.invalidateQueries({ queryKey: queryKeys.communityRatings });
     },
   });
 }
