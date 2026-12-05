@@ -16,6 +16,8 @@ import { useUnblockUser } from '@/features/social/hooks';
 import { colors, SCREEN_GUTTER, spacing } from '@/theme';
 
 import { useProfile, useProfileStats } from '../hooks';
+import { useMyStreak } from '@/features/streaks/hooks';
+
 import { ProfileHeader } from './ProfileHeader';
 import { ProfileMenu } from './ProfileMenu';
 import { CollectionsTab, DiaryTab, RankingsTab } from './ProfileTabs';
@@ -43,6 +45,8 @@ export interface ProfileViewProps {
 export function ProfileView({ userId, isOwn, isTabRoot = false, initialTab }: ProfileViewProps) {
   const profile = useProfile(userId);
   const stats = useProfileStats(userId);
+  // Fetched with the profile so the streak is usually ready when the header draws.
+  const streak = useMyStreak(isOwn);
   const unblock = useUnblockUser();
   const [tab, setTab] = useState<Tab>(initialTab ?? 'diary');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -165,7 +169,9 @@ export function ProfileView({ userId, isOwn, isTabRoot = false, initialTab }: Pr
         userId={userId}
         isOwn={isOwn}
         name={isOwn ? 'You' : (p.displayName.split(' ')[0] ?? p.displayName)}
-        onRefreshProfile={() => Promise.all([profile.refetch(), stats.refetch()])}
+        onRefreshProfile={() =>
+          Promise.all([profile.refetch(), stats.refetch(), isOwn ? streak.refetch() : undefined])
+        }
         header={
           <View>
             <ProfileHeader

@@ -70,6 +70,7 @@ import { toUserMessage } from '@/lib/errors';
 import { haptics } from '@/lib/haptics';
 import { usePreferencesStore } from '@/stores/preferences';
 import { showRankingMoment } from '@/features/rankings/showRankingMoment';
+import { useStreakCelebration } from '@/features/streaks/hooks';
 import { usePushPromptStore } from '@/stores/pushPrompt';
 import { toast } from '@/stores/toast';
 import { colors, fonts, HAIRLINE, MAX_FONT_SCALE, SCREEN_GUTTER, spacing } from '@/theme';
@@ -241,6 +242,7 @@ function ComposeForm({
   const me = useUserId();
   const taxonomy = useTaxonomy();
   const setDefaultVisibility = usePreferencesStore((s) => s.setDefaultVisibility);
+  const streak = useStreakCelebration();
   const savePost = useSavePost();
   const drafts = useDrafts(!post);
   const draftCount = drafts.data?.length ?? 0;
@@ -380,6 +382,10 @@ function ComposeForm({
     if (!taxonomy.data) return;
 
     submitting.current = true;
+    // A new creation that starts this week's entry in a streak gets one extra
+    // line in the confirmation (compared with the streak before saving).
+    const isNewPublish = status === 'published' && !editingPublished;
+    const streakBefore = isNewPublish ? streak.before() : undefined;
     try {
       await savePost.mutateAsync({
         postId,
@@ -407,9 +413,16 @@ function ComposeForm({
         void clearComposeRecovery(me, postId);
         void writeDraftMadeWith(me, postId, status === 'draft' ? madeWith : []);
       }
+      const streakLine = isNewPublish ? await streak.lineAfter(streakBefore) : null;
       haptics.success();
       toast.success(
-        status === 'draft' ? 'Draft saved' : editingPublished ? 'Changes saved' : 'Logged to your diary',
+        status === 'draft'
+          ? 'Draft saved'
+          : editingPublished
+            ? 'Changes saved'
+            : streakLine
+              ? `Logged to your diary. ${streakLine}`
+              : 'Logged to your diary',
       );
       reset(parsed.data);
       setLeaveOpen(false);
