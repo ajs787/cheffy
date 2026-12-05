@@ -28,6 +28,8 @@ export const queryKeys = {
 
   profile: (id: string) => ['profile', id] as const,
   profileStats: (id: string) => ['profile', id, 'stats'] as const,
+  communityRatings: ['community-rating'] as const,
+  communityRating: (postId: string) => ['community-rating', postId] as const,
   streaks: ['streak'] as const,
   myStreak: (id: string) => ['streak', id] as const,
   connections: (id: string, type: 'followers' | 'following') => ['connections', id, type] as const,

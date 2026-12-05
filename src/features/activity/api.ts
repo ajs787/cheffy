@@ -17,7 +17,8 @@ export type NotificationType =
   | 'comment_like'
   | 'collab_invite'
   | 'collab_accepted'
-  | 'comment_mention';
+  | 'comment_mention'
+  | 'community_rating';
 
 export interface ActivityPost {
   id: string;
@@ -70,6 +71,7 @@ const POST_TYPES: readonly NotificationType[] = [
   'collab_invite',
   'collab_accepted',
   'comment_mention',
+  'community_rating',
 ];
 
 /** Who did it, as shown: a username, or a Chef name for an anonymous take. */
@@ -87,6 +89,8 @@ const LIKE_TYPES: readonly NotificationType[] = ['post_like', 'comment_like'];
  */
 function anonymousActorName(row: NotificationRow): string | null {
   if (row.actor_id !== null) return null;
+  // Grouped per post and never names raters: one or many, it's "The community".
+  if (row.type === 'community_rating') return 'The community';
   if (LIKE_TYPES.includes(row.type)) return 'A chef';
   const n = row.comment?.anon_number;
   return n == null ? null : anonymousName(n);
@@ -172,6 +176,9 @@ export function describe(item: Pick<ActivityItem, 'type' | 'post' | 'commentBody
       return `is now a co-creator of ${title}`;
     case 'comment_mention':
       return `mentioned you in a comment on ${item.post?.title ?? 'a post'}`;
+    case 'community_rating':
+      // Anonymous and grouped per post; the score is never sent.
+      return `rated the look of your ${item.post?.title ?? 'creation'}`;
   }
 }
 

@@ -51,6 +51,27 @@ describe('RatingInput', () => {
     expect(screen.getByText('Exceptional')).toBeOnTheScreen();
   });
 
+  it('commits a valid typed rating before the field is left', async () => {
+    const onChange = jest.fn();
+    await render(<Harness initial={7} onChange={onChange} />);
+    await fireEvent.press(screen.getByTestId('rating-number'));
+    await fireEvent.changeText(screen.getByTestId('rating-exact-input'), '9.4');
+    expect(onChange).toHaveBeenLastCalledWith(9.4);
+  });
+
+  it('restores the earlier rating when typing ends invalid', async () => {
+    const onChange = jest.fn();
+    await render(<Harness initial={7} onChange={onChange} />);
+    await fireEvent.press(screen.getByTestId('rating-number'));
+    const input = screen.getByTestId('rating-exact-input');
+    await fireEvent.changeText(input, '1');
+    await fireEvent.changeText(input, '11');
+    await fireEvent.changeText(input, '11.5');
+    await fireEvent(input, 'submitEditing');
+    expect(onChange).toHaveBeenLastCalledWith(7);
+    expect(screen.getByText('7.0')).toBeOnTheScreen();
+  });
+
   it('ignores invalid typed ratings', async () => {
     const onChange = jest.fn();
     await render(<Harness initial={7} onChange={onChange} />);

@@ -31,6 +31,7 @@ import { fetchCommentThread, type ReplyTarget } from '@/features/comments/api';
 import { CommentComposer } from '@/features/comments/components/CommentComposer';
 import { CommentThread } from '@/features/comments/components/CommentThread';
 import { useComments, useDeleteComment, useToggleCommentLike } from '@/features/comments/hooks';
+import { useRefreshCommunityRating } from '@/features/community-ratings/hooks';
 import { useAnonymousLikeMenu } from '@/features/social/components/AnonymousLikeSheet';
 import { ReportSheet } from '@/features/social/components/ReportSheet';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
@@ -50,6 +51,7 @@ export default function PostScreen() {
   const me = useUserId();
   const post = usePost(id);
   const comments = useComments(id);
+  const refreshCommunityRating = useRefreshCommunityRating(id);
   const deleteComment = useDeleteComment(id);
   const menu = usePostMenu({ onDeleted: () => router.back() });
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -143,7 +145,13 @@ export default function PostScreen() {
         : undefined,
     [openAnonymousLike],
   );
-  const { refreshing, onRefresh } = usePullToRefresh(() => Promise.all([post.refetch(), comments.refetch()]));
+  const { refreshing, onRefresh } = usePullToRefresh(() =>
+    Promise.all([
+      post.refetch(),
+      comments.refetch(),
+      refreshCommunityRating(),
+    ]),
+  );
 
   if (post.isPending) {
     return (
