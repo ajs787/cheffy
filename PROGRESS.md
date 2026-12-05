@@ -2202,3 +2202,90 @@ counter). Security, quality and UI reviewers ran; confirmed findings were fixed:
 iOS; the inviter row after a real redemption; code entry; small-phone layout. Not built: deferred
 deep links, an "a friend joined" notification for the inviter (1.0/1.1 may not handle a new type),
 contact matching.
+
+## Phase D: community ratings, "Rate the look" (2026-12-05, branch `community-ratings`, PR #23)
+
+Status: IMPLEMENTED BUT NOT FULLY VERIFIED. Full spec: COMMUNITY_RATINGS_SPEC.md.
+
+- **What it does:** other people can give a published creation a 0–10 score for how it looks.
+  - It's kept apart from the creator's rating (`posts.rating`, the ring at the top) and from
+    co-creator ratings, which aren't touched.
+  - It shows on the post screen only, as "The look · community", with "Be the first to rate
+    the look", "1 rating · average from 3", or "8.6 · 12 ratings".
+  - The button reads "Rate the look" or "Your rating: 8.7" and opens a sheet with the existing
+    `RatingInput`, Rate/Update and Remove.
+- **Rules enforced in Postgres:**
+  - one rating per person per post (primary key);
+  - not the creator or co-creators (an invite removes an earlier community rating);
+  - visibility through `can_view_post` (blocks, private accounts, followers-only);
+  - no drafts, removed posts or suspended raters;
+  - a block removes ratings both ways;
+  - you can always remove your own rating.
+- **Privacy:**
+  - The tables are closed to clients. Three security-definer RPCs.
+  - The average is only sent from 3 ratings.
+  - Notifications never name the rater ("A chef rated the look of your …"). A named rater plus
+    the average change would reveal their score; the security and UI reviewers both found this
+    in the first version.
+- **Notifications:** one per post for the creator. Further ratings only move the unread row up
+  (no extra push), with a quiet hour after it. Push follows the Likes switch (now "Likes &
+  ratings"). 1.0/1.1 already skip author-less notifications they can't place, so they don't
+  list these.
+- **Switches:** `community_ratings.enabled` and `community_ratings.notify_enabled` (both on by
+  default).
+- **Performance:** totals by trigger (atomic upsert), one RPC per post screen, nothing added to
+  feeds, and an advisory lock against duplicate notifications from simultaneous first ratings.
+- **Shared fix:** `RatingInput` now commits a valid typed score while typing and restores the
+  earlier value if the typing ends invalid. Before, Save tapped with the keyboard up kept the
+  old score. This also affected the co-creator "Your rating" sheet.
+
+**Migration** `20261205000001_community_ratings`:
+- What it adds: two tables, five functions, three triggers and two config rows.
+- What it changes: the notification type list gets one more type, and `push_wanted` /
+  `push_message` are redefined with the new type (otherwise identical to their latest
+  versions; the security reviewer checked this).
+- It's additive. **Not pushed; needs the owner's yes.**
+- If PR #22 isn't pushed first, its migration (`20261203000001`) would sort before this one.
+  Push the invite migration first, or push with `--include-all`.
+
+**Tests and checks:**
+- `tests/db/community-ratings.test.ts` (24 cases):
+  - zero, one, two, three-plus ratings; updates; removal; rounding and range;
+  - creator rating untouched; co-creators (pending, accepted, declined, invited after rating);
+  - followers-only, private accounts, drafts, private and removed posts;
+  - suspension (including removing afterwards); blocks both ways; a post made private;
+  - post and account deletion keeping totals consistent;
+  - grants and anon; both switches;
+  - anonymous grouped notifications with the quiet hour; push text and preference.
+- App tests: mapper and copy, the optimistic update, API error handling (missing function →
+  hidden, other errors retried), the Activity sentence, and RatingInput typing.
+- `npm run check` passed (680 tests, 1 skipped). `discover-performance` failed once under load
+  in an earlier full run and passed alone and on the rerun. It builds the database only up to
+  20261128 and doesn't involve this migration.
+- Security, quality and UI reviewers ran. Confirmed findings were fixed:
+  - rater identity plus the average revealing scores;
+  - co-creator double counting;
+  - typed scores lost on Save;
+  - errors hidden and cached as "off";
+  - duplicate notifications on concurrent ratings;
+  - no remove-only path;
+  - stale data after a block;
+  - overlapping-save flicker;
+  - a layout jump while loading (now a skeleton);
+  - a 36 pt button;
+  - Bodoni at 17 pt;
+  - a sheet that couldn't scroll;
+  - wrapping at large text;
+  - copy.
+- The reviewers didn't re-review the fixes.
+- DB audit: only this migration is pending on production. The live advisors show nothing new.
+  After a push, expect +4 `authenticated_security_definer_function_executable` (the four new
+  client RPCs).
+
+**Not verified on a device:**
+- the panel at large text and on small phones;
+- the slider and decimal-pad typing inside the sheet;
+- the skeleton height;
+- pushes.
+
+**Not built:** a "tasted it" rating, notifying co-creators, a moderation view of ratings.

@@ -119,6 +119,13 @@ PK `(user_id, post_id)`. Private to the saver.
 `collections(id, owner_id, name, description, visibility public|private)`,
 unique name per owner (case-insensitive). Items PK `(collection_id, post_id)`.
 
+### community_ratings / community_rating_totals (migration `20261205000001`)
+`community_ratings(post_id, user_id, rating 0–10 one decimal, created_at, updated_at)`, PK
+`(post_id, user_id)`: one "look" rating per person per post, separate from `posts.rating`.
+`community_rating_totals(post_id PK, rating_count, rating_sum)` is kept by trigger. Both are closed
+to clients (RLS on, no grants); use `community_rating_summary`, `rate_post`, `unrate_post`. See
+COMMUNITY_RATINGS_SPEC.md.
+
 ### user_blocks
 PK `(blocker_id, blocked_id)`; insert trigger deletes follows both ways.
 

@@ -24,7 +24,7 @@ const STATUS_LABEL: Record<PushStatus, string> = {
 
 const KINDS: { key: keyof PushPreferences; label: string; icon: typeof Bell }[] = [
   { key: 'follows', label: 'Follows & requests', icon: UserPlus },
-  { key: 'likes', label: 'Likes', icon: Heart },
+  { key: 'likes', label: 'Likes & ratings', icon: Heart },
   { key: 'comments', label: 'Comments & replies', icon: MessageCircle },
   { key: 'mentions', label: 'Mentions', icon: AtSign },
 ];

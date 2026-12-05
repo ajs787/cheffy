@@ -164,7 +164,12 @@ export function RatingInput({ value, onChange, error }: RatingInputProps) {
     repeatTimer.current = null;
   }
 
+  // The value before typing, restored if what's typed ends up invalid
+  // (valid prefixes like "1" → "11" are committed live while typing "11.5").
+  const valueBeforeEditing = useRef<number | null>(null);
+
   const beginEditing = () => {
+    valueBeforeEditing.current = value;
     setDraft(value === null ? '' : formatRating(value));
     setEditing(true);
   };
@@ -177,6 +182,8 @@ export function RatingInput({ value, onChange, error }: RatingInputProps) {
       onChange(parsed);
     } else if (draft.trim() !== '') {
       haptics.error();
+      const before = valueBeforeEditing.current;
+      if (before !== null && valueRef.current !== before) onChange(before);
     }
   };
 
@@ -187,7 +194,13 @@ export function RatingInput({ value, onChange, error }: RatingInputProps) {
           <TextInput
             autoFocus
             value={draft}
-            onChangeText={setDraft}
+            onChangeText={(text) => {
+              setDraft(text);
+              // Commit valid scores as they're typed, so a Save tapped while the
+              // keyboard is still up (no blur) saves what's on screen.
+              const parsed = parseRatingInput(text);
+              if (parsed !== null) onChange(parsed);
+            }}
             onBlur={finishEditing}
             onSubmitEditing={finishEditing}
             keyboardType="decimal-pad"

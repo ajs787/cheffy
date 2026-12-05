@@ -17,6 +17,7 @@ import { formatEntryDate, formatRelativeTime } from '@/utils/dates';
 import { formatCount } from '@/utils/format';
 
 import { CollaborationPanel } from '@/features/collaboration/components/CollaborationPanel';
+import { CommunityRatingPanel } from '@/features/community-ratings/components/CommunityRatingPanel';
 
 import { PostDetails } from './PostDetails';
 import { StorySection } from './StorySection';
@@ -165,6 +166,8 @@ export function PostDetailHeader({ post, onCommentPress }: PostDetailHeaderProps
             ))}
           </View>
         ) : null}
+
+        <CommunityRatingPanel post={post} />
 
         <CollaborationPanel post={post} />
 
