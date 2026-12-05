@@ -6,13 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton, AppHeader, AppText, Avatar, Monogram } from '@/components/ui';
 import { contactsSupported } from '@/features/invite/deviceContacts';
+import { useInviteActions, useInviteScreenViewed } from '@/features/invite/hooks';
 import { useMyProfile } from '@/features/profile/hooks';
 import { RedeemInviteCode } from '@/features/unlocks/components/RedeemInviteCode';
 import { useInviteCode, useUnlocks } from '@/features/unlocks/hooks';
 import { referralStatus } from '@/features/unlocks/rules';
 import { copyText } from '@/lib/clipboard';
 import { toUserMessage } from '@/lib/errors';
-import { inviteMessage, shareInvite } from '@/lib/share';
+import { inviteMessage } from '@/lib/share';
 import { toast } from '@/stores/toast';
 import { colors, HAIRLINE, radii, SCREEN_GUTTER, spacing } from '@/theme';
 
@@ -33,14 +34,8 @@ export default function InviteScreen() {
   const [now] = useState(() => Date.now());
   const isNewAccount = me ? now - new Date(me.createdAt).getTime() < REDEEM_WINDOW_MS : false;
 
-  const share = async () => {
-    if (!me) return;
-    try {
-      await shareInvite(me, code.data);
-    } catch (error) {
-      toast.error(toUserMessage(error, 'Couldn’t open sharing.'));
-    }
-  };
+  useInviteScreenViewed();
+  const share = useInviteActions().share;
 
   const copy = async () => {
     if (!me) return;

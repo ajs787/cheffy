@@ -19,9 +19,10 @@ import {
   loadInviteContacts,
   requestContactsAccess,
 } from '@/features/invite/deviceContacts';
+import { useConfirmInvite, useInviteActions, useInviteScreenViewed } from '@/features/invite/hooks';
+import { logGrowthEvent } from '@/features/invite/invites';
 import { useMyProfile } from '@/features/profile/hooks';
 import { toUserMessage } from '@/lib/errors';
-import { inviteMessage, shareInvite } from '@/lib/share';
 import { toast } from '@/stores/toast';
 import { colors, iconSizes, radii, SCREEN_GUTTER, spacing, strokes } from '@/theme';
 
@@ -35,6 +36,10 @@ type Phase = 'checking' | 'explain' | 'requesting' | 'denied' | 'loading' | 'lis
 export default function InviteContactsScreen() {
   const insets = useSafeAreaInsets();
   const { data: me } = useMyProfile();
+  const actions = useInviteActions();
+  const shareInvite = actions.share;
+  const confirmInvite = useConfirmInvite();
+  useInviteScreenViewed();
   const [phase, setPhase] = useState<Phase>('checking');
   const [access, setAccess] = useState<ContactsAccess>('undetermined');
   const [contacts, setContacts] = useState<InviteContact[]>([]);
@@ -101,21 +106,17 @@ export default function InviteContactsScreen() {
     }
   };
 
-  const share = async () => {
-    if (!me) return;
-    try {
-      await shareInvite(me);
-    } catch (error) {
-      toast.error(toUserMessage(error, 'Couldn’t open sharing.'));
-    }
-  };
+  const share = () => void shareInvite();
 
   const invite = async (contact: InviteContact) => {
-    if (!me) return;
+    if (!me || !actions.message) return;
     setInvitingId(contact.id);
+    logGrowthEvent('invite_initiated', 'contacts');
     try {
-      const result = await inviteContact(contact, inviteMessage(me));
+      // With the code, so the friend can credit this invite after installing.
+      const result = await inviteContact(contact, actions.message);
       if (result === 'sent') {
+        await confirmInvite('contacts');
         setInvitedIds((ids) => new Set(ids).add(contact.id));
         toast.success(`Invite sent to ${contact.name}`);
       }

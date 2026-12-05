@@ -16,7 +16,7 @@ import {
   RowSkeleton,
 } from '@/components/ui';
 import { contactsSupported } from '@/features/invite/deviceContacts';
-import { useMyProfile } from '@/features/profile/hooks';
+import { useInviteActions, useInviter } from '@/features/invite/hooks';
 import { AlsoKnow } from '@/features/social/components/AlsoKnow';
 import { NewToCheffy } from '@/features/social/components/NewToCheffy';
 import { SuggestionCard } from '@/features/social/components/SuggestionCard';
@@ -27,11 +27,7 @@ import {
   useSuggestedFriends,
 } from '@/features/social/hooks';
 import { useRecentPeople } from '@/features/social/recentPeople';
-import { useInviteCode } from '@/features/unlocks/hooks';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { toUserMessage } from '@/lib/errors';
-import { shareInvite } from '@/lib/share';
-import { toast } from '@/stores/toast';
 import { colors, iconSizes, radii, SCREEN_GUTTER, spacing, strokes } from '@/theme';
 import type { ProfileSummary, UserListItem } from '@/types/models';
 
@@ -82,6 +78,7 @@ export default function FindFriendsScreen() {
               onClear={recents.clear}
             />
           ) : null}
+          <InvitedYou onOpen={recents.add} />
           <Suggested onOpen={open} />
           <PeopleYouMayKnow onOpen={recents.add} />
           <InviteCard />
@@ -305,19 +302,28 @@ function PeopleYouMayKnow({ onOpen }: { onOpen: (user: UserListItem) => void }) 
 }
 
 // ---------------------------------------------------------------------------
+// The friend whose invite brought this person here, first, until followed.
+// ---------------------------------------------------------------------------
+function InvitedYou({ onOpen }: { onOpen: (user: UserListItem) => void }) {
+  const inviter = useInviter().data;
+  if (!inviter || inviter.viewerIsFollowing || inviter.viewerHasRequested) return null;
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <AppText variant="overline" color="textSecondary">
+          Invited you
+        </AppText>
+      </View>
+      <UserRow user={inviter} detail="Invited you to Cheffy" onOpen={onOpen} />
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Invite: one tap to the native share sheet with a working cheffy.me link.
 // ---------------------------------------------------------------------------
 function useShareInvite() {
-  const { data: me } = useMyProfile();
-  const code = useInviteCode();
-  return async () => {
-    if (!me) return;
-    try {
-      await shareInvite(me, code.data);
-    } catch (error) {
-      toast.error(toUserMessage(error, 'Couldn’t open sharing.'));
-    }
-  };
+  return useInviteActions().share;
 }
 
 function InviteCard() {
@@ -329,7 +335,7 @@ function InviteCard() {
           Cooking is better with friends
         </AppText>
         <AppText variant="callout" style={styles.rose}>
-          Send your invite link. If they don’t have Cheffy yet, it takes them to get it and keeps your code.
+          Send your invite link. If they don’t have Cheffy yet, it takes them to the App Store, and your invite code is in the message.
         </AppText>
         <PressableScale
           onPress={() => void share()}
@@ -347,7 +353,7 @@ function InviteCard() {
           {contactsSupported() ? (
             <Pressable
               onPress={() => router.push('/invite-contacts')}
-              hitSlop={8}
+              hitSlop={spacing.md}
               accessibilityRole="link"
               style={styles.inviteLink}
             >
@@ -357,7 +363,7 @@ function InviteCard() {
               </AppText>
             </Pressable>
           ) : null}
-          <Pressable onPress={() => router.push('/invite')} hitSlop={8} accessibilityRole="link">
+          <Pressable onPress={() => router.push('/invite')} hitSlop={spacing.md} accessibilityRole="link">
             <AppText variant="caption" style={styles.ivory}>
               Your invite code & rewards
             </AppText>
