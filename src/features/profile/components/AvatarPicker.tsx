@@ -1,36 +1,58 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Camera } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText, Avatar, PressableScale } from '@/components/ui';
 import { haptics } from '@/lib/haptics';
+import { cropAvatarSquare, measureImage, type AvatarDraft, type NormalizedCrop } from '@/lib/images';
 import { toast } from '@/stores/toast';
 import { colors, spacing, strokes } from '@/theme';
+
+import { AvatarCropper, type CropSource } from './AvatarCropper';
 
 export interface AvatarPickerProps {
   uri: string | null;
   name: string;
-  onPick: (localUri: string) => void;
+  /** The new photo, framed by the person; nothing changes if they cancel. */
+  onPick: (draft: AvatarDraft) => void;
   onRemove?: () => void;
 }
 
 export function AvatarPicker({ uri, name, onPick, onRemove }: AvatarPickerProps) {
+  const [cropping, setCropping] = useState<CropSource | null>(null);
+  // The cropper can be dismissed (Android back) while Choose is still working.
+  const open = useRef<CropSource | null>(null);
+  useEffect(() => {
+    open.current = cropping;
+  }, [cropping]);
+
   const pick = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        // No forced square crop: the original framing is kept for viewing,
-        // and the circle uses a centered square made on upload.
+        // No system crop: our own step frames the circle, and the original
+        // framing is kept for viewing the photo enlarged.
         quality: 0.9,
       });
       const asset = result.assets?.[0];
-      if (!result.canceled && asset) {
-        haptics.selection();
-        onPick(asset.uri);
-      }
+      if (result.canceled || !asset) return;
+      setCropping({ uri: asset.uri, ...(await measureImage(asset.uri)) });
     } catch {
-      toast.error('Couldn’t open your photos. Check Cheffy’s Photos permission in Settings.');
+      toast.error('Couldn’t open that photo. Check Cheffy’s Photos permission in Settings, or pick another one.');
     }
+  };
+
+  const confirmCrop = async (crop: NormalizedCrop) => {
+    if (!cropping) return;
+    const source = cropping;
+    const { uri, ...sourceSize } = source;
+    // A failure throws to the cropper, which stays open and says so.
+    const square = await cropAvatarSquare(uri, crop, sourceSize);
+    if (open.current !== source) return;
+    haptics.selection();
+    onPick({ sourceUri: uri, sourceSize, square });
+    setCropping(null);
   };
 
   return (
@@ -55,6 +77,7 @@ export function AvatarPicker({ uri, name, onPick, onRemove }: AvatarPickerProps)
           {uri ? 'Tap to change' : 'Add a photo'}
         </AppText>
       )}
+      <AvatarCropper source={cropping} onCancel={() => setCropping(null)} onConfirm={confirmCrop} />
     </View>
   );
 }
