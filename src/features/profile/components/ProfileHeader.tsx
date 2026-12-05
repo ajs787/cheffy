@@ -14,6 +14,7 @@ import { formatCount } from '@/utils/format';
 import { instagramProfileUrl } from '@/utils/instagram';
 
 import { SharedFavorites } from '@/features/rankings/components/SharedFavorites';
+import { StreakLine } from '@/features/streaks/components/StreakLine';
 
 import { TopRatedPreview } from './TopRatedPreview';
 
@@ -145,9 +146,12 @@ export function ProfileHeader({
             {profile.bio}
           </AppText>
         ) : null}
-        <AppText variant="caption" color="textTertiary" style={styles.memberSince}>
-          Member since {formatMemberSince(profile.createdAt)}
-        </AppText>
+        <View style={styles.memberSince}>
+          <AppText variant="caption" color="textTertiary">
+            Member since {formatMemberSince(profile.createdAt)}
+          </AppText>
+          {isOwn ? <StreakLine /> : null}
+        </View>
       </View>
 
       <View style={styles.actions}>
@@ -240,7 +244,13 @@ const styles = StyleSheet.create({
   identity: { gap: 2 },
   bio: { marginTop: spacing.xxs },
   // Understated: the quietest line in the header.
-  memberSince: { marginTop: spacing.xs },
+  memberSince: {
+    marginTop: spacing.xs,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing.xs,
+  },
   // Small oxblood tag: Cheffy's first ten members.
   og: {
     paddingHorizontal: 6,
