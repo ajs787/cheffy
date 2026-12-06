@@ -2446,3 +2446,9 @@ now one tap.
   streaks are on.
 - `expo install --check` lists patch updates (safe-area-context, screens, jest-expo). These
   are the same versions build 18 shipped with, left for a separate device-tested release.
+
+**Built and uploaded (2026-12-06):** EAS build `cd142389` (1.2.0, build 19, commit `a436388`),
+uploaded to App Store Connect for TestFlight. Not submitted for review.
+
+**Still to do:** phone check of cropping, invites, ratings (and their pushes), streaks and the
+comment photo button. Then the owner submits to App Store Review.
