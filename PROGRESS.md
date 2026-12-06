@@ -2420,3 +2420,35 @@ switch to false. That is a production write, so it needs the owner's yes.
   Feed.fm). It needs a business agreement and a quote, plus `expo-audio`, a dev/TestFlight
   build, a `post_music` table, an Edge Function holding the partner key, and a switch.
 - **Recommendation:** don't build yet. Get quotes after the move to Cheffy LLC.
+
+## Release 1.2.0 (2026-12-05, branch release-1.2.0)
+
+Version bumped from 1.1.1 to 1.2.0 (new features). The build number comes from EAS
+(`autoIncrement`, remote source). No native changes since build 18: `package.json`, `app.json`
+plugins and `eas.json` are unchanged apart from the version, so a production build is enough.
+
+**In this build** (PRs #21–#25; database side live since 2026-12-05):
+- Profile photo cropping (Phase B).
+- Friend-invitation onboarding (Phase C).
+- Community ratings, "Rate the look" (Phase D).
+- Weekly cooking streak on your profile and after posting (Phase E).
+- The comment picture button opens your photos directly. Stickers come from the keyboard.
+
+**Draft "What's New":** Rate the look of other chefs' dishes, keep a weekly cooking streak,
+crop your profile photo, and invite friends to cook with you. Adding a photo to a comment is
+now one tap.
+
+**Release check (2026-12-05):**
+- `npm run check` passed (720 tests, 1 skipped).
+- All 42 migrations are live, with 0 advisor errors.
+- No secrets tracked.
+- Switches: `anonymous_takes.mode` is `all`, and ratings, rating notifications, invites and
+  streaks are on.
+- `expo install --check` lists patch updates (safe-area-context, screens, jest-expo). These
+  are the same versions build 18 shipped with, left for a separate device-tested release.
+
+**Built and uploaded (2026-12-06):** EAS build `cd142389` (1.2.0, build 19, commit `a436388`),
+uploaded to App Store Connect for TestFlight. Not submitted for review.
+
+**Still to do:** phone check of cropping, invites, ratings (and their pushes), streaks and the
+comment photo button. Then the owner submits to App Store Review.
