@@ -30,28 +30,16 @@ jest.mock('../anonymous', () => ({
 jest.mock('@/features/profile/hooks', () => ({
   useMyProfile: () => ({ data: { id: 'me', username: 'me', displayName: 'Me', avatarUrl: null } }),
 }));
+const mockLaunchLibrary = jest.fn();
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: (...args: unknown[]) => mockLaunchLibrary(...args),
+}));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0, top: 0 }) }));
 jest.mock('@/components/ui', () => {
-  const { Text, View } = jest.requireActual('react-native');
+  const { Text } = jest.requireActual('react-native');
   return {
     AppText: Text,
     Avatar: () => null,
-    ActionSheet: ({
-      visible,
-      actions,
-    }: {
-      visible: boolean;
-      actions: { key: string; label: string; onPress: () => void }[];
-    }) =>
-      visible ? (
-        <View>
-          {actions.map((a) => (
-            <Text key={a.key} onPress={a.onPress}>
-              {a.label}
-            </Text>
-          ))}
-        </View>
-      ) : null,
   };
 });
 
@@ -73,6 +61,7 @@ const setup = async () => {
 
 beforeEach(() => {
   mockMutateAsync.mockReset();
+  mockLaunchLibrary.mockReset();
   mockSuggestionQuery.mockReset();
   mockSuggestions = { data: [], isFetching: false };
   mockAnonStatus = { available: false, open: false, name: null };
@@ -137,12 +126,28 @@ describe('CommentComposer sending', () => {
     await act(async () => resolve({}));
   });
 
-  it('can’t send an empty comment, and offers Choose Photo / Paste', async () => {
+  it('can’t send an empty comment, and the photo button opens the library directly', async () => {
     await setup();
     expect(screen.getByTestId('comment-send').props.accessibilityState).toMatchObject({ disabled: true });
+    mockLaunchLibrary.mockResolvedValue({
+      canceled: false,
+      assets: [{ uri: 'file:///dish.jpg', mimeType: 'image/jpeg', width: 3000, height: 2000 }],
+    });
     await fireEvent.press(screen.getByTestId('comment-attach'));
-    expect(screen.getByText('Choose Photo')).toBeTruthy();
-    expect(screen.getByText('Paste Sticker or Image')).toBeTruthy();
+    expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
+    expect(mockLaunchLibrary.mock.calls[0][0]).toMatchObject({ mediaTypes: ['images'] });
+    // No menu of options: the picked photo is attached straight away.
+    expect(screen.queryByText('Paste Sticker or Image')).toBeNull();
+    expect(screen.getByTestId('comment-attachment-preview').props.accessibilityLabel).toBe('Photo to post');
+    expect(screen.getByTestId('comment-send').props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it('attaches nothing when the library is closed without a pick', async () => {
+    await setup();
+    mockLaunchLibrary.mockResolvedValue({ canceled: true, assets: null });
+    await fireEvent.press(screen.getByTestId('comment-attach'));
+    expect(mockLaunchLibrary).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('comment-attachment-preview')).toBeNull();
   });
 });
 

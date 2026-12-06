@@ -1,6 +1,5 @@
-import * as Clipboard from 'expo-clipboard';
 import * as Crypto from 'expo-crypto';
-import { File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { supabase } from '@/lib/supabase/client';
@@ -138,21 +137,6 @@ export async function uploadMedia(id: string, draft: DraftMedia): Promise<{ id: 
 }
 
 export const newUploadId = () => Crypto.randomUUID();
-
-/**
- * An image or sticker on the clipboard (e.g. "Copy" on a sticker, or
- * "Copy Subject" in Photos), saved as a PNG so transparency survives.
- * Reading the clipboard only happens when the person taps Paste.
- */
-export async function imageFromClipboard(): Promise<DraftMedia | null> {
-  if (!(await Clipboard.hasImageAsync())) return null;
-  const image = await Clipboard.getImageAsync({ format: 'png' });
-  if (!image?.data) return null;
-  const base64 = image.data.replace(/^data:image\/\w+;base64,/, '');
-  const file = new File(Paths.cache, `paste-${Crypto.randomUUID()}.png`);
-  await file.write(base64, { encoding: 'base64' });
-  return { kind: 'sticker', uri: file.uri, width: image.size.width, height: image.size.height };
-}
 
 /**
  * Something pasted or inserted from the keyboard (expo-paste-input gives a

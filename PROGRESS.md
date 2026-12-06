@@ -2360,3 +2360,28 @@ independent of #23.
 **Product choices to confirm:**
 - Co-creators don't get streak credit for shared posts (only the author does).
 - The wording is "cooking streak" even for drinks-only people (from the brief's own example).
+
+## Comment photo button opens the library directly (2026-12-05, branch comment-photo-button)
+
+Owner feedback: the picture button under comments wasn't intuitive. It opened a menu (Choose
+Photo / Paste Sticker or Image / Remove Picture) instead of the camera roll.
+
+**Changed:**
+- `CommentComposer.tsx`: the picture button now opens the system photo picker (PHPicker, no
+  library permission) straight away. A long press on the attached preview picks a replacement.
+  The preview's × removes it. The menu and its "Paste Sticker or Image" action are gone.
+- Stickers come from the emoji/sticker keyboard (`StickerAwareInput`, unchanged), including
+  pasting into the text box. A small PNG/WebP picked from Photos is still kept as a
+  transparent sticker.
+- Labels: "Add a photo" / "Change photo". The hint mentions the emoji keyboard when keyboard
+  stickers are supported.
+- `media.ts`: removed the now-unused `imageFromClipboard`. `expo-clipboard` stays because
+  `src/lib/clipboard.ts` uses it.
+
+**Checked:** `CommentComposer.test.tsx` covers the button opening the library with no menu,
+attaching the picked photo, and a cancelled pick attaching nothing. `npm run check` (see
+below).
+
+**Not verified on a device:** the picker opening from the button, and long-press replace.
+Builds without the paste-input native module (Expo Go) can no longer paste a sticker from
+the clipboard. Picking a saved sticker from Photos still works there.
