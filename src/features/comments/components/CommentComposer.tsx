@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { ClipboardPaste, ImagePlus, Sticker, X } from 'lucide-react-native';
+import { ImagePlus, Sticker, X } from 'lucide-react-native';
 import { useCallback, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import {
   ActivityIndicator,
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ActionSheet, AppText, Avatar, type SheetAction } from '@/components/ui';
+import { AppText, Avatar } from '@/components/ui';
 import { useMyProfile } from '@/features/profile/hooks';
 import { haptics } from '@/lib/haptics';
 import { openImageViewer } from '@/stores/imageViewer';
@@ -33,7 +33,7 @@ import {
 import { anonymousName, useAnonymousTakesStatus } from '../anonymous';
 import type { MentionSuggestion, ReplyTarget } from '../api';
 import { useAddComment, useMentionSuggestions } from '../hooks';
-import { draftFromInsertedFile, fitWithin, imageFromClipboard, newUploadId, type DraftMedia } from '../media';
+import { draftFromInsertedFile, fitWithin, newUploadId, type DraftMedia } from '../media';
 import {
   activeMentionQuery,
   distinctMentionCount,
@@ -84,7 +84,6 @@ export function CommentComposer({
   // Usernames picked from suggestions → ids (only those still in the text are sent).
   const picked = useRef(new Map<string, string>());
   const [media, setMedia] = useState<DraftMedia | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const sending = useRef(false);
   // The request key of the draft being sent: kept while the text, reply
   // target and picture stay the same, so a retry can't post the comment
@@ -164,16 +163,6 @@ export function CommentComposer({
     }
   };
 
-  const pasteFromClipboard = async () => {
-    try {
-      const draft = await imageFromClipboard();
-      if (draft) attach(draft);
-      else toast.show('Copy a sticker or image first, then tap Paste.');
-    } catch {
-      toast.error('Couldn’t paste that image.');
-    }
-  };
-
   const onInsertedImages = useCallback(
     (uris: string[]) => {
       const uri = uris[0];
@@ -234,19 +223,6 @@ export function CommentComposer({
     }
   };
 
-  const menuActions: SheetAction[] = [
-    { key: 'photo', label: 'Choose Photo', icon: ImagePlus, onPress: () => void choosePhoto() },
-    {
-      key: 'paste',
-      label: 'Paste Sticker or Image',
-      icon: ClipboardPaste,
-      onPress: () => void pasteFromClipboard(),
-    },
-    ...(media
-      ? [{ key: 'remove', label: 'Remove Picture', destructive: true, onPress: () => setMedia(null) }]
-      : []),
-  ];
-
   const preview = media ? fitWithin(media.width, media.height, PREVIEW_BOX, PREVIEW_BOX) : null;
   const replyName = replyTo
     ? replyTo.user
@@ -297,7 +273,7 @@ export function CommentComposer({
                 },
               ])
             }
-            onLongPress={() => setMenuOpen(true)}
+            onLongPress={() => void choosePhoto()}
             accessibilityRole="imagebutton"
             accessibilityLabel={media.kind === 'sticker' ? 'Sticker to post' : 'Photo to post'}
             accessibilityHint="Opens it full screen"
@@ -394,13 +370,15 @@ export function CommentComposer({
           <Pressable
             onPress={() => {
               haptics.selection();
-              setMenuOpen(true);
+              void choosePhoto();
             }}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={media ? 'Change picture' : 'Add a photo or sticker'}
+            accessibilityLabel={media ? 'Change photo' : 'Add a photo'}
             accessibilityHint={
-              KEYBOARD_STICKERS_SUPPORTED ? 'Stickers can also be added from the emoji keyboard' : undefined
+              KEYBOARD_STICKERS_SUPPORTED
+                ? 'Opens your photos. Add stickers from the emoji keyboard'
+                : 'Opens your photos'
             }
             disabled={pending}
             testID="comment-attach"
@@ -437,12 +415,6 @@ export function CommentComposer({
         </Pressable>
       </View>
 
-      <ActionSheet
-        visible={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        title={media ? 'Replace picture' : 'Add a picture'}
-        actions={menuActions}
-      />
     </View>
   );
 }
