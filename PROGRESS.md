@@ -2385,3 +2385,38 @@ below).
 **Not verified on a device:** the picker opening from the button, and long-press replace.
 Builds without the paste-input native module (Expo Go) can no longer paste a sticker from
 the clipboard. Picking a saved sticker from Photos still works there.
+
+## Production deploy: invites, community ratings, weekly streaks (2026-12-05)
+
+Owner approved in chat ("Yes, push them"). `supabase db push` applied, in order:
+`20261203000001_invite_onboarding`, `20261205000001_community_ratings`,
+`20261206000001_weekly_streaks`. A dry run first listed exactly these three. No other
+migration was pending.
+
+**Checked afterwards (read-only):**
+- Switches are on: `invites.onboarding_enabled`, `community_ratings.enabled`,
+  `community_ratings.notify_enabled`, `streaks.enabled`.
+- `community_ratings` and `community_rating_totals` have RLS on.
+- Every new function is `security definer` (except `streak_day`, an invoker helper) with
+  `search_path=''`. None is executable by `anon`. The client RPCs (`rate_post`,
+  `unrate_post`, `community_rating_summary`, `can_community_rate`, `my_cooking_streak`)
+  are executable by `authenticated`. Internal ones (`cooking_streak_for`, `config_flag`,
+  `streak_day`) aren't executable by clients.
+- Advisors: 0 errors. `authenticated_security_definer_function_executable` went from 68 to 76.
+  The 8 new ones are the intended client RPCs: `invite_onboarding_enabled`, `my_inviter`,
+  `log_growth_event`, the 4 rating RPCs, and `my_cooking_streak`. Nothing else is new. The
+  existing `function_search_path_mutable` on `visible_posts` was there before the push.
+
+**Not verified:** the features in a real build (needs a TestFlight build), and rating pushes
+on a device. To turn a feature off without a deploy, the owner can set its `app_config`
+switch to false. That is a production write, so it needs the owner's yes.
+
+## Phase F: music feasibility (2026-12-05, research only, branch music-feasibility)
+
+[MUSIC_FEASIBILITY_REPORT.md](MUSIC_FEASIBILITY_REPORT.md). No code.
+- **Ruled out:** Apple Music (MusicKit) and Spotify. Their terms forbid syncing songs with
+  photos or slideshows.
+- **Feasible:** a licensed production-music partner API (Epidemic Sound, Soundstripe or
+  Feed.fm). It needs a business agreement and a quote, plus `expo-audio`, a dev/TestFlight
+  build, a `post_music` table, an Edge Function holding the partner key, and a switch.
+- **Recommendation:** don't build yet. Get quotes after the move to Cheffy LLC.
