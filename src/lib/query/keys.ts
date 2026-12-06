@@ -30,6 +30,8 @@ export const queryKeys = {
   profileStats: (id: string) => ['profile', id, 'stats'] as const,
   communityRatings: ['community-rating'] as const,
   communityRating: (postId: string) => ['community-rating', postId] as const,
+  streaks: ['streak'] as const,
+  myStreak: (id: string) => ['streak', id] as const,
   connections: (id: string, type: 'followers' | 'following') => ['connections', id, type] as const,
   userSearch: (q: string) => ['users', 'search', q] as const,
   /** Who liked a post (a user list, so follow buttons stay in sync). */

@@ -2290,6 +2290,77 @@ Status: IMPLEMENTED BUT NOT FULLY VERIFIED. Full spec: COMMUNITY_RATINGS_SPEC.md
 
 **Not built:** a "tasted it" rating, notifying co-creators, a moderation view of ratings.
 
+## Phase E: weekly cooking streak (2026-12-06, branch `weekly-streaks`, not committed)
+
+Status: IMPLEMENTED BUT NOT FULLY VERIFIED.
+
+**What counts:**
+- A week counts when you shared at least one published creation that calendar week: cooking,
+  baking or drinks, Monday to Sunday in your phone's time zone.
+- More posts in one week don't add more.
+- The streak is the run of counting weeks ending this week, or ending last week while this
+  week is still under way, so a streak never ends mid-week.
+- No daily streak (the brief preferred weekly, and daily would push people to post every day).
+
+**Where it shows (understated):**
+- Your own profile only, at the end of the "Member since" line: "· (flame) 3-week cooking streak",
+  from 2 weeks. It's a small oxblood flame with tertiary caption text, and it never adds a row.
+- When a new post is what makes this week count, the save confirmation gets one extra line:
+  "Logged to your diary. Three weeks of making something." There's no separate toast, no
+  confetti, no XP, and nothing about losing a streak.
+- Nothing is shown to other people.
+
+**How it's worked out:**
+- `my_cooking_streak(p_tz)` computes it on demand. There's no table, no backfill and nothing to
+  get out of sync.
+- It walks back one week at a time, with one index probe each on `posts_feed_idx`, and stops at
+  the first empty week (capped at 520).
+- Measured on production (read-only `EXPLAIN ANALYZE` of one probe): an index scan, about 17
+  buffers.
+- Deleted, removed and draft posts don't count; private posts do (owner-only).
+- Weeks use local dates, so daylight saving doesn't shift a boundary.
+- A post counts on the day it was made if it's published within 2 days, so slow uploads don't
+  break a streak. Older backdated entries count in the week they're published, so a streak
+  can't be filled in afterwards.
+- Unknown or POSIX-style time zones fall back to UTC.
+- Switch: `app_config` `streaks.enabled` (default on).
+
+**Migration** `20261206000001_weekly_streaks`: additive (one config row and three functions;
+only `my_cooking_streak` is callable by clients). **Not pushed; needs the owner's yes.** It is
+independent of #23.
+
+**Tests and checks:**
+- `tests/db/weekly-streaks.test.ts` (17 cases):
+  - none, one, many posts in a week; consecutive weeks and gaps;
+  - alive until the week ends; Sunday 23:59 versus Monday 00:00;
+  - time zones; spring and autumn daylight saving;
+  - bad and POSIX zones;
+  - late uploads; made_on the day after publishing; backdating;
+  - drafts, removed, deleted and private posts; future posts; a 30-week streak;
+  - owner-only access; signed out; switched off; grants.
+- App tests: copy, celebration only on this week's first counting post, API errors.
+- `npm run check` passed (666 tests, 1 skipped).
+- Security, quality and UI reviewers ran. Confirmed findings were fixed:
+  - POSIX time zones filling the zone cache;
+  - a second celebration in the same week (now compared before and after saving);
+  - the profile jump when it loads;
+  - the streak toast hiding "Logged to your diary";
+  - a DST test that couldn't catch an offset error;
+  - the fetch retrying offline;
+  - the time zone missing from the cache key;
+  - pull-to-refresh;
+  - a misleading comment.
+
+**Not verified:** on a device. Still to check:
+- the member line with and without the OG Chef badge;
+- the flame size next to the caption;
+- the confirmation line after a real publish;
+- what VoiceOver reads.
+
+**Product choices to confirm:**
+- Co-creators don't get streak credit for shared posts (only the author does).
+- The wording is "cooking streak" even for drinks-only people (from the brief's own example).
+
 ## Comment photo button opens the library directly (2026-12-05, branch comment-photo-button)
 
 Owner feedback: the picture button under comments wasn't intuitive. It opened a menu (Choose

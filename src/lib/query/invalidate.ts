@@ -9,6 +9,7 @@ export function invalidateAfterPostChange(qc: QueryClient, authorId: string): Pr
     qc.invalidateQueries({ queryKey: queryKeys.rankingsForUser(authorId) }),
     qc.invalidateQueries({ queryKey: queryKeys.rankingFilters(authorId) }),
     qc.invalidateQueries({ queryKey: queryKeys.profileStats(authorId) }),
+    qc.invalidateQueries({ queryKey: queryKeys.streaks }),
     qc.invalidateQueries({ queryKey: queryKeys.trending }),
     qc.invalidateQueries({ queryKey: ['collections'] }),
   ]);
