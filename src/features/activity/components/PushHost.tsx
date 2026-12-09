@@ -37,6 +37,7 @@ export function PushHost() {
   const qc = useQueryClient();
   const visible = usePushPromptStore((s) => s.visible);
   const close = usePushPromptStore((s) => s.close);
+  const context = usePushPromptStore((s) => s.context);
   const [busy, setBusy] = useState(false);
   // Only offer when iOS hasn't been asked yet; otherwise the sheet stays shut.
   const [askable, setAskable] = useState(false);
@@ -44,13 +45,17 @@ export function PushHost() {
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    void getPushStatus().then((status) => {
-      if (cancelled) return;
-      if (status === 'undetermined') setAskable(true);
-      else close();
-    });
+    getPushStatus()
+      .then((status) => {
+        if (cancelled) return;
+        if (status === 'undetermined') setAskable(true);
+        else close();
+      })
+      .catch(close);
     return () => {
       cancelled = true;
+      // Each opening checks again, so a decided user never sees a flash of it.
+      setAskable(false);
     };
   }, [visible, close]);
 
@@ -110,11 +115,13 @@ export function PushHost() {
         <View style={styles.icon}>
           <BellRing size={iconSizes.lg} color={colors.ivory} strokeWidth={strokes.regular} />
         </View>
-        <AppText variant="title2" align="center">
+        <AppText variant="title2" align="center" accessibilityRole="header">
           Know when friends react
         </AppText>
         <AppText variant="callout" color="textSecondary" align="center">
-          Cheffy only notifies you about people and creations you care about:
+          {context
+            ? `${context} Turn it on so you don’t miss the next one. You’ll hear about:`
+            : 'Cheffy only notifies you about people and creations you care about:'}
         </AppText>
         <View style={styles.reasons}>
           {REASONS.map(({ icon: Icon, text }) => (
