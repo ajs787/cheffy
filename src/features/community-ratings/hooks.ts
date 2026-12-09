@@ -7,7 +7,7 @@ import { queryKeys } from '@/lib/query/keys';
 import { toast } from '@/stores/toast';
 
 import { fetchCommunityRating, rateLook, removeLookRating } from './api';
-import { COMMUNITY_MIN_COUNT, type CommunityRatingSummary } from './mappers';
+import { type CommunityRatingSummary } from './mappers';
 
 /** One request per post screen; never fetched for feed cards. */
 export function useCommunityRating(postId: string, enabled = true) {
@@ -37,9 +37,23 @@ export function applyMyRating(
     ...summary,
     count,
     myRating: rating,
-    // The real average comes back with the refetch; never show one below the minimum.
-    average: count < COMMUNITY_MIN_COUNT ? null : summary.average,
+    average: optimisticAverage(summary, rating, count),
   };
+}
+
+/**
+ * The average after the viewer's change, worked back from the server's
+ * (rounded) average, until the refetch brings the exact one.
+ */
+function optimisticAverage(
+  summary: CommunityRatingSummary,
+  rating: number | null,
+  count: number,
+): number | null {
+  if (count === 0) return null;
+  if (summary.average === null || summary.count === 0) return rating !== null && count === 1 ? rating : null;
+  const sum = summary.average * summary.count - (summary.myRating ?? 0) + (rating ?? 0);
+  return Math.min(10, Math.max(0, Math.round((sum / count) * 10) / 10));
 }
 
 /** Rate (a number) or remove (null) the viewer's look rating. */

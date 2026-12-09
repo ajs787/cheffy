@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { AtSign, Bell, Heart, MessageCircle, UserPlus } from 'lucide-react-native';
+import { AtSign, Bell, CalendarDays, Heart, MessageCircle, UserPlus } from 'lucide-react-native';
 import { StyleSheet, Switch } from 'react-native';
 
 import { SettingsGroup, SettingsRow } from '@/components/shared/SettingsRow';
@@ -27,6 +27,7 @@ const KINDS: { key: keyof PushPreferences; label: string; icon: typeof Bell }[] 
   { key: 'likes', label: 'Likes & ratings', icon: Heart },
   { key: 'comments', label: 'Comments & replies', icon: MessageCircle },
   { key: 'mentions', label: 'Mentions', icon: AtSign },
+  { key: 'digest', label: 'Weekly recap', icon: CalendarDays },
 ];
 
 /** Push on/off (via our explanation or iOS Settings) and which kinds to send. */
@@ -65,7 +66,7 @@ export function NotificationSettings() {
       <AppText variant="caption" color="textSecondary" style={styles.note}>
         {value === 'unavailable'
           ? 'Push needs the latest version of Cheffy. Your activity inbox still shows everything.'
-          : 'Choose what reaches your lock screen. Everything still appears in Activity.'}
+          : 'Choose what reaches your lock screen. Everything except the weekly recap still appears in Activity.'}
       </AppText>
     </>
   );

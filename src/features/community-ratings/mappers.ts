@@ -1,21 +1,21 @@
 /**
  * Community ratings ("Rate the look"): how other people score a creation's
  * look, kept apart from the creator's own rating. The server never says who
- * gave which score; only the count, an average once there are enough ratings,
- * and the viewer's own score.
+ * gave which score; only the count, the average (from the server's minimum,
+ * currently one rating) and the viewer's own score.
  */
 export interface CommunityRatingSummary {
   count: number;
-  /** Null below COMMUNITY_MIN_COUNT ratings (the server doesn't send it). */
+  /**
+   * Null when there are no ratings, or fewer than community_rating_min_count()
+   * in the database. The server decides; the app shows whatever it sends.
+   */
   average: number | null;
   /** The viewer's own look rating, if they gave one. */
   myRating: number | null;
   /** Signed in, not the creator or a co-creator, and allowed to see the post. */
   canRate: boolean;
 }
-
-/** Matches community_rating_min_count() in the database. */
-export const COMMUNITY_MIN_COUNT = 3;
 
 export interface CommunityRatingRow {
   rating_count: number;

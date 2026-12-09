@@ -10,6 +10,8 @@ export interface PushPreferences {
   likes: boolean;
   comments: boolean;
   mentions: boolean;
+  /** The weekly "friends shared what they made" push (no inbox item). */
+  digest: boolean;
 }
 
 export const DEFAULT_PREFERENCES: PushPreferences = {
@@ -17,13 +19,14 @@ export const DEFAULT_PREFERENCES: PushPreferences = {
   likes: true,
   comments: true,
   mentions: true,
+  digest: true,
 };
 
 const preferencesKey = ['notification-preferences'] as const;
 
 export async function fetchPreferences(): Promise<PushPreferences> {
   const row = await fetchMaybe<PushPreferences>(
-    supabase.from('notification_preferences').select('follows, likes, comments, mentions').maybeSingle(),
+    supabase.from('notification_preferences').select('follows, likes, comments, mentions, digest').maybeSingle(),
   );
   return row ?? DEFAULT_PREFERENCES;
 }
