@@ -9,8 +9,10 @@ import type { ActivityItem } from '@/features/activity/api';
 import { ActivityRow } from '@/features/activity/components/ActivityRow';
 import { groupActivity } from '@/features/activity/groups';
 import { useActivity, useMarkActivityRead } from '@/features/activity/hooks';
+import { firstUnreadReaction, reactionAskLine } from '@/features/activity/reactionAsk';
 import { useFollowRequests } from '@/features/social/hooks';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { usePushPromptStore } from '@/stores/pushPrompt';
 import { colors, iconSizes, radii, SCREEN_GUTTER, spacing, strokes } from '@/theme';
 
 type Row = { type: 'heading'; label: string } | { type: 'item'; item: ActivityItem };
@@ -21,6 +23,17 @@ export default function ActivityScreen() {
   // Unread items stay highlighted while you're here; leaving marks them read.
   const { mutate: markAllRead } = markRead;
   useFocusEffect(useCallback(() => () => markAllRead(), [markAllRead]));
+  // Seeing a friend's like or comment is when push makes sense: the second
+  // (and last) automatic ask, only if iOS hasn't been asked yet (PushHost checks).
+  // Only while this screen is in front: it stays mounted under a post you
+  // opened from it, where a refetch must not pop the sheet.
+  const activityData = activity.data;
+  useFocusEffect(
+    useCallback(() => {
+      const reaction = firstUnreadReaction(activityData ?? []);
+      if (reaction) usePushPromptStore.getState().offerOnReaction(reactionAskLine(reaction));
+    }, [activityData]),
+  );
   const requests = useFollowRequests();
   const pending = requests.data?.length ?? 0;
   const { refreshing, onRefresh } = usePullToRefresh(() =>

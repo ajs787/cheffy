@@ -1,8 +1,8 @@
 import { FlashList } from '@shopify/flash-list';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { ChefHat, Compass, Search, UserPlus } from 'lucide-react-native';
-import { useState } from 'react';
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { ListFooter } from '@/components/shared/ListFooter';
 import { PostCard } from '@/components/shared/PostCard';
@@ -24,12 +24,16 @@ import type { FeedMode } from '@/features/feed/api';
 import { CookingLately } from '@/features/feed/components/CookingLately';
 import { TopRatedStrip } from '@/features/feed/components/TopRatedStrip';
 import { useFeed } from '@/features/feed/hooks';
+import { InviteNudgeCard } from '@/features/invite/components/InviteNudgeCard';
+import { useInviteOnboardingEnabled, useInvitesSent } from '@/features/invite/hooks';
+import { shouldShowInviteNudge } from '@/features/invite/nudge';
 import { usePostMenu } from '@/features/posts/components/usePostMenu';
 import { NewToCheffy } from '@/features/social/components/NewToCheffy';
 import { useNewMembers } from '@/features/social/hooks';
 import { useProfileStats } from '@/features/profile/hooks';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useTabScrollToTop } from '@/hooks/useTabScrollToTop';
+import { useInviteNudgeStore } from '@/stores/inviteNudge';
 import { colors, radii, SCREEN_GUTTER, spacing } from '@/theme';
 import type { Post } from '@/types/models';
 
@@ -46,6 +50,33 @@ export default function HomeScreen() {
   const [chosenMode, setChosenMode] = useState<FeedMode | null>(null);
   const mode: FeedMode = chosenMode ?? (followsNobody ? 'forYou' : 'following');
 
+  // A thin Following feed carries the invite card (never a lock).
+  // The time the snooze is checked against, refreshed whenever Home is shown
+  // again (tab focus or the app coming back), so a week-old "Not now" runs out.
+  const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  useFocusEffect(useCallback(() => setCheckedAt(Date.now()), []));
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setCheckedAt(Date.now());
+    });
+    return () => sub.remove();
+  }, []);
+  const invitesSent = useInvitesSent().data;
+  const nudgeSwitch = useInviteOnboardingEnabled(mode === 'following');
+  const snoozedUntil = useInviteNudgeStore((s) => (me ? s.snoozedUntil[me] : undefined));
+  const snoozeNudge = useInviteNudgeStore((s) => s.snooze);
+  const showNudge =
+    mode === 'following' &&
+    !!me &&
+    invitesSent !== undefined &&
+    shouldShowInviteNudge({
+      enabled: nudgeSwitch.data ?? false,
+      following: stats.data?.following,
+      sent: invitesSent,
+      snoozedUntil,
+      now: checkedAt,
+    });
+
   const feed = useFeed(mode);
   const menu = usePostMenu();
   const listRef = useTabScrollToTop<Post>();
@@ -57,7 +88,15 @@ export default function HomeScreen() {
       <SegmentedControl options={MODES} value={mode} onChange={setChosenMode} />
       {mode === 'following' ? (
         <>
-          {followsNobody ? <FindFriendsBanner /> : null}
+          {showNudge && me ? (
+            <InviteNudgeCard
+              following={stats.data?.following ?? 0}
+              sent={invitesSent ?? 0}
+              onDismiss={() => snoozeNudge(me)}
+            />
+          ) : followsNobody ? (
+            <FindFriendsBanner />
+          ) : null}
           <CookingLately />
         </>
       ) : (
