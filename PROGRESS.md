@@ -2495,3 +2495,42 @@ So the thin feed itself is the pain point, and nothing is locked.
 **Not verified on a device:** layout at large text and on small phones, the share sheet from the
 card, and the snooze across app restarts. There's no test of the Home wiring itself (card versus
 banner, Not now calling the snooze). The logic, store and card are tested.
+
+## Second push ask at the first reaction (2026-12-09, branch `push-ask`)
+
+**Why.** Only 13 of 52 people (25%) have push on, so the weekly digest and every reaction
+notification reach a quarter of users. Today the app explains push once, after the first post
+or follow, which is before anyone has reacted to anything.
+
+**What changed (app only, no database):**
+- When you open Activity and there's an unread like, comment, reply, mention or look rating, the
+  push explanation sheet opens once more, saying what just happened. For example: "maya liked
+  your “Iced Matcha”. Turn it on so you don't miss the next one. You'll hear about:" followed
+  by the usual list. Titles over 32 characters are shortened.
+- Anonymous actors stay anonymous ("A chef", "Chef #03"). It uses the same names the Activity
+  row already shows.
+- **Limits:**
+  - It happens once ever.
+  - Never within 24 hours of the first offer. In that case the ask waits, and isn't used up.
+  - It never opens over a sheet that's already showing.
+  - As before, it only shows if iOS hasn't been asked yet. People who said no in iOS aren't
+    nagged.
+  - If the reaction ask comes first, the generic one never follows.
+- `src/stores/pushPrompt.ts` now also stores `offeredAt` and `reactionOffered`. Older stored
+  state (just `offered`) reads as "offered long ago", so the reaction ask is still available.
+- Files: `src/stores/pushPrompt.ts`, `src/features/activity/reactionAsk.ts`,
+  `src/features/activity/components/PushHost.tsx`, `src/app/(app)/activity.tsx`, plus tests for
+  the store and the copy.
+
+**Reviews:** the UI and quality reviewers' findings are fixed:
+- It only asks while Activity is in front, never over a post opened from it.
+- It waits for saved prompt state to load.
+- The sheet re-checks permission on every opening, so no flash for people who already decided,
+  and a failed check closes it.
+- Copy: shorter, quoted titles, and the title is marked as a VoiceOver heading.
+
+**Checks:** `npm run check` passed (732 tests, 1 skipped).
+
+**Not verified:** the iOS permission dialog only appears on a real device, in a build. This
+needs a phone check with a fresh install (or notifications reset): post, have a second account
+like it a day later, then open Activity.
