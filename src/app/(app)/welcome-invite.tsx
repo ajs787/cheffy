@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { BookUser, MessageCircle, Send } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { UserRow } from '@/components/shared/UserRow';
@@ -14,9 +14,9 @@ import {
   useInvitesSent,
   useInviteScreenViewed,
 } from '@/features/invite/hooks';
-import { INVITE_GOAL, invitesLabel } from '@/features/invite/invites';
+import { InviteProgress } from '@/features/invite/components/InviteProgress';
 import { RedeemInviteCode } from '@/features/unlocks/components/RedeemInviteCode';
-import { colors, radii, SCREEN_GUTTER, spacing, strokes } from '@/theme';
+import { colors, SCREEN_GUTTER, spacing } from '@/theme';
 
 /**
  * Shown once, right after someone creates their profile: a friendly nudge to
@@ -32,15 +32,6 @@ export default function WelcomeInviteScreen() {
   const inviter = inviterQuery.data ?? null;
   const textable = useCanText().data ?? false;
   const [askCode, setAskCode] = useState(false);
-
-  // iOS ignores live regions: announce the new count when an invite is sent.
-  const lastSent = useRef<number | null>(null);
-  useEffect(() => {
-    if (lastSent.current !== null && sent > lastSent.current) {
-      AccessibilityInfo.announceForAccessibility(`${invitesLabel(sent)} sent`);
-    }
-    lastSent.current = sent;
-  }, [sent]);
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'));
 
@@ -60,21 +51,7 @@ export default function WelcomeInviteScreen() {
           <AppText variant="body" color="textSecondary" align="center">
             Invite your people to see what everyone’s cooking.
           </AppText>
-          <View
-            style={styles.progress}
-            accessible
-            accessibilityLabel={`${invitesLabel(sent)} sent`}
-            accessibilityLiveRegion="polite"
-          >
-            <View style={styles.dots}>
-              {Array.from({ length: INVITE_GOAL }, (_, i) => (
-                <View key={i} style={[styles.dot, i < sent && styles.dotOn]} />
-              ))}
-            </View>
-            <AppText variant="calloutStrong" color="textSecondary">
-              {invitesLabel(sent)}
-            </AppText>
-          </View>
+          <InviteProgress sent={sent} style={styles.progress} />
         </View>
 
         <View style={[styles.gutter, styles.actions]}>
@@ -160,16 +137,7 @@ const styles = StyleSheet.create({
   content: { paddingTop: spacing.xxl, paddingBottom: spacing.xl, gap: spacing.xxl },
   gutter: { paddingHorizontal: SCREEN_GUTTER },
   hero: { alignItems: 'center', gap: spacing.md },
-  progress: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
-  dots: { flexDirection: 'row', gap: spacing.xs },
-  dot: {
-    width: spacing.sm + spacing.xxs,
-    height: spacing.sm + spacing.xxs,
-    borderRadius: radii.pill,
-    borderWidth: strokes.regular,
-    borderColor: colors.accent,
-  },
-  dotOn: { backgroundColor: colors.accent },
+  progress: { marginTop: spacing.xs },
   actions: { gap: spacing.md },
   section: { gap: spacing.sm },
   // A text link with a full-height touch target.

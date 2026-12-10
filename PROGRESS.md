@@ -2452,3 +2452,46 @@ uploaded to App Store Connect for TestFlight. Not submitted for review.
 
 **Still to do:** phone check of cropping, invites, ratings (and their pushes), streaks and the
 comment photo button. Then the owner submits to App Store Review.
+
+## Invite nudge on the Following feed (2026-12-07, branch invite-nudge)
+
+The owner asked for "invite 3 friends to unlock Following" as a pain point. A lock would break
+App Store Guideline 3.2.2(vi), which forbids requiring actions like this to unlock features.
+So the thin feed itself is the pain point, and nothing is locked.
+
+**What it does:**
+- On Home → Following, people who follow fewer than 5 cooks and have sent fewer than 3
+  confirmed invites see a card above the feed:
+  - Follows nobody: "Bring your friends to the table".
+  - Follows 1–4: "Your feed is quiet. You follow 2 cooks…".
+  - The card shows "● ○ ○ 1 of 3 invites", **Invite friends** (opens the share sheet straight
+    away and counts only real sends, as in Phase C) and **Find friends**.
+- **Not now** (×) hides it for 7 days for that account. It comes back while the feed is still
+  thin. The snooze is checked again on tab focus and when the app returns.
+- The card goes away at 5 follows or 3 invites. The old "Find your friends" banner still shows
+  for people who follow nobody when the card is hidden.
+- Switch: the existing `invites.onboarding_enabled` (no migration).
+
+**Files:**
+- `features/invite/nudge.ts`: the show/hide logic and copy.
+- `stores/inviteNudge.ts`: the persisted per-account snooze.
+- `features/invite/components/InviteNudgeCard.tsx`.
+- `features/invite/components/InviteProgress.tsx`: extracted from `welcome-invite.tsx` and used
+  in both places. It now announces a new invite to VoiceOver in both.
+- `app/(app)/(tabs)/home.tsx`.
+
+**Checks:**
+- Tests: `nudge.test.ts` (thresholds, invites done, switch, snooze boundary, copy),
+  `inviteNudge.test.ts` (per-account snooze) and `InviteNudgeCard.test.tsx` (copy, progress,
+  share, Find friends, Not now). `npm run check` passes.
+- Quality and UI reviewers ran. Fixed:
+  - the snooze never ran out while Home stayed mounted;
+  - the card heading repeated the empty state's;
+  - 36 pt buttons (now 48 pt);
+  - the buttons jumping while the invite loads;
+  - no VoiceOver announcement from the card;
+  - the × alignment.
+
+**Not verified on a device:** layout at large text and on small phones, the share sheet from the
+card, and the snooze across app restarts. There's no test of the Home wiring itself (card versus
+banner, Not now calling the snooze). The logic, store and card are tested.
