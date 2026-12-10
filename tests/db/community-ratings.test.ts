@@ -109,19 +109,21 @@ describe('rating and the summary', () => {
     expect(await summary(chef, post)).toEqual({ rating_count: 0, average: null, my_rating: null, can_rate: false });
   });
 
-  it('one and two ratings show a count but no average', async () => {
+  it('the average shows from the first rating (minimum is one)', async () => {
     const chef = await user('ochef');
     const a = await user('oa');
     const b = await user('ob');
     const post = await db.createPost(chef.id);
+    const [min] = await db.query<{ n: number }>(a.id, 'select public.community_rating_min_count() as n');
+    expect(min!.n).toBe(1);
     await rate(a, post, 8.7);
-    expect(await summary(a, post)).toEqual({ rating_count: 1, average: null, my_rating: '8.7', can_rate: true });
-    expect(await summary(chef, post)).toMatchObject({ rating_count: 1, average: null, my_rating: null });
+    expect(await summary(a, post)).toEqual({ rating_count: 1, average: '8.7', my_rating: '8.7', can_rate: true });
+    expect(await summary(chef, post)).toMatchObject({ rating_count: 1, average: '8.7', my_rating: null });
     await rate(b, post, 6);
-    expect(await summary(chef, post)).toMatchObject({ rating_count: 2, average: null });
+    expect(await summary(chef, post)).toMatchObject({ rating_count: 2, average: '7.4' });
   });
 
-  it('three or more ratings show the average; updates and removals move it', async () => {
+  it('updates and removals move the average; none once every rating is gone', async () => {
     const chef = await user('mchef');
     const [a, b, c] = [await user('ma'), await user('mb'), await user('mc')];
     const post = await db.createPost(chef.id);
@@ -132,8 +134,11 @@ describe('rating and the summary', () => {
     await rate(c!, post, 10);
     expect(await summary(chef, post)).toMatchObject({ rating_count: 3, average: '9.0' });
     await unrate(c!, post);
-    expect(await summary(chef, post)).toMatchObject({ rating_count: 2, average: null });
+    expect(await summary(chef, post)).toMatchObject({ rating_count: 2, average: '8.5' });
     expect(await summary(c!, post)).toMatchObject({ my_rating: null, can_rate: true });
+    await unrate(a!, post);
+    await unrate(b!, post);
+    expect(await summary(chef, post)).toMatchObject({ rating_count: 0, average: null });
     const t = await totals(post);
     expect(t.stored).toEqual(t.real);
   });

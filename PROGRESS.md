@@ -2534,3 +2534,66 @@ or follow, which is before anyone has reacted to anything.
 **Not verified:** the iOS permission dialog only appears on a real device, in a build. This
 needs a phone check with a fresh install (or notifications reset): post, have a second account
 like it a day later, then open Activity.
+
+## Weekly digest push and one-rating averages (2026-12-09, branch `weekly-digest`)
+
+**Why.** The product review (read-only production numbers) found a return-visit problem.
+Nothing brings a lapsed person back, and when someone posts, 97% of posts get a reaction. The
+owner chose the weekly digest first, and asked for the look rating to show from one rating
+instead of three.
+
+**One-rating averages** (`20261209000001_community_rating_min_one.sql`)
+- `community_rating_min_count()` returns 1 instead of 3. The summary RPC reads it at call time.
+- Raters stay anonymous. Notifications and responses never name a rater. With one rating, the
+  average is that person's score, but nothing says whose it is. The rating sheet now says
+  "everyone sees the average and the number of ratings, never who rated".
+- Accepted trade-off (security review): on a post with a small audience, the creator gets
+  the anonymous "a chef rated" push and can often guess who it was from the timing. They now
+  see that person's exact score, and the second score can be worked out from the change in
+  the average. This was already possible from the fourth rating on. A minimum of 2 would hide
+  the very first score, if the owner prefers.
+- App: the `COMMUNITY_MIN_COUNT` constant is gone. The app shows whatever average the server
+  sends, so a later change to the minimum needs no new build. The optimistic update works out
+  the new average from the server's average, count and the viewer's old score.
+- Build 19 (1.2.0) still hides averages below 3 on its side, so this needs a new build to be
+  visible.
+
+**Weekly digest** (`20261209000002_weekly_digest.sql`)
+- Monday 00:00 UTC (Sunday evening in the Americas), via pg_cron.
+- Message, for example: "Maya and 2 other friends shared what they made this week. What did
+  you make?" If the recipient has posted that week, it ends "See what's cooking." instead.
+  Title: "Your week on Cheffy".
+- **Who counts:** people the recipient follows who published a public or followers-only post
+  in the last 7 days. The same rules as `can_view_post` for a follower, computed without
+  `auth.uid()`. Excluded: suspended authors, blocks either way, drafts, private posts and
+  removed posts. Anonymous takes and likes aren't read.
+- **Who receives it:** people who aren't suspended, have a push token, and have the new
+  "Weekly recap" preference on (`notification_preferences.digest`, default on). Nobody gets a
+  push when no one they follow posted.
+- **Never twice:** a row in `weekly_digest_sends` (person, week) is claimed before sending, so a
+  doubled or retried job sends nothing more, and doesn't even recompute the message. A failed
+  Expo request isn't retried: a missed digest is better than a double one.
+- **Locked down:** both functions and the table are closed to anon and authenticated. Only the
+  cron job, running as the owner, can send.
+- Delivery uses the same Expo push and pg_net path as other notifications, in batches of 100.
+  No notification row is written, so the Activity inbox and 1.0–1.2 apps are unaffected.
+  Tapping the push just opens the app.
+- Switch: `weekly_digest.enabled` (default on).
+- App: a "Weekly recap" switch in notification settings. The note now says everything except
+  the recap also appears in Activity.
+
+**Order matters:** the migration must be live before a build containing the settings change
+ships. That build selects the `digest` column.
+
+**Reviews:** the security and quality reviewers' confirmed findings are fixed: block tests in
+both directions with the follow row re-added, no message recompute on reruns, and an exact
+optimistic average.
+
+**Checks:** `npm run check` passed. New `tests/db/weekly-digest.test.ts`
+covers the copy, the 7-day window, every exclusion, opt-out, the token requirement, suspended
+recipients, the switch, once-a-week, and that clients can't send or read anything. The
+community-ratings DB test now expects averages from one rating.
+
+**Not verified:** the migrations aren't pushed, so nothing is live and no real push has been
+sent. pg_cron scheduling and real Expo delivery can only be checked after the owner approves
+`supabase db push`. The settings row hasn't been seen on a phone.

@@ -17,7 +17,6 @@ import { formatRating } from '@/utils/rating';
 
 import { communitySummaryLabel, communitySummaryLine, ratingCountLabel } from '../format';
 import { useCommunityRating, useSetLookRating } from '../hooks';
-import { COMMUNITY_MIN_COUNT } from '../mappers';
 
 /** Roughly the loaded panel's height, so it doesn't push the comments down when it appears. */
 const PANEL_PLACEHOLDER_HEIGHT = 76;
@@ -48,7 +47,7 @@ export function CommunityRatingPanel({ post }: { post: Post }) {
   const hasMine = data.myRating !== null;
   if (!data.canRate && !hasMine && data.count === 0) return null;
 
-  const showAverage = data.average !== null && data.count >= COMMUNITY_MIN_COUNT;
+  const showAverage = data.average !== null && data.count > 0;
 
   return (
     <View style={styles.panel}>
@@ -126,7 +125,7 @@ function RateLookSheet({ visible, current, canRate, onClose, onSubmit }: RateLoo
         <Pressable onPress={Keyboard.dismiss} accessible={false} style={styles.sheetBody}>
           <AppText variant="callout" color="textSecondary">
             {canRate
-              ? `Score how it looks, not how it tastes. Ratings are anonymous: the creator sees the number of ratings and, from ${COMMUNITY_MIN_COUNT}, the average — never who rated or what they gave.`
+              ? `Score how it looks, not how it tastes. Ratings are anonymous: everyone sees the average and the number of ratings, never who rated.`
               : 'You can’t rate this post anymore, but you can remove the rating you gave.'}
           </AppText>
           {canRate ? <RatingInput value={draft} onChange={setDraft} /> : null}

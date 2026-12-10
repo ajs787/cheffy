@@ -24,14 +24,15 @@ describe('community summary copy', () => {
     expect(communitySummaryLine({ count: 0, average: null, canRate: false })).toBe('No ratings yet');
   });
 
-  it('one or two ratings show only the count', () => {
-    expect(communitySummaryLine({ count: 1, average: null, canRate: true })).toBe('1 rating · average from 3');
-    expect(communitySummaryLine({ count: 2, average: null, canRate: false })).toBe('2 ratings · average from 3');
-    // Even if an average slipped through, below the minimum it isn't shown.
-    expect(communitySummaryLine({ count: 2, average: 9, canRate: false })).toBe('2 ratings · average from 3');
+  it('a single rating shows its average', () => {
+    expect(communitySummaryLine({ count: 1, average: 7.5, canRate: true })).toBe('7.5 · 1 rating');
   });
 
-  it('from three ratings, the average with the count', () => {
+  it('without an average from the server, only the count', () => {
+    expect(communitySummaryLine({ count: 2, average: null, canRate: false })).toBe('2 ratings');
+  });
+
+  it('the average with the count', () => {
     expect(communitySummaryLine({ count: 12, average: 8.6, canRate: true })).toBe('8.6 · 12 ratings');
     expect(communitySummaryLine({ count: 1250, average: 10, canRate: true })).toBe('10.0 · 1,250 ratings');
   });
@@ -41,7 +42,10 @@ describe('community summary copy', () => {
       'Community rating of the look. 8.6 out of 10 from 12 ratings',
     );
     expect(communitySummaryLabel({ count: 1, average: null, canRate: true })).toBe(
-      'Community rating of the look. 1 rating so far, too few for an average',
+      'Community rating of the look. 1 rating so far',
+    );
+    expect(communitySummaryLabel({ count: 1, average: 9, canRate: true })).toBe(
+      'Community rating of the look. 9.0 out of 10 from 1 rating',
     );
     expect(ratingCountLabel(1)).toBe('1 rating');
   });
