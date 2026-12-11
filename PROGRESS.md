@@ -2598,6 +2598,39 @@ community-ratings DB test now expects averages from one rating.
 sent. pg_cron scheduling and real Expo delivery can only be checked after the owner approves
 `supabase db push`. The settings row hasn't been seen on a phone.
 
+## Production deploy and 1.2.0 build 20 (2026-12-09/10)
+
+**Merged:** PR #29 (invite nudge), PR #31 (second push ask) and PR #30 (weekly digest and
+one-rating averages). PROGRESS.md conflicts were resolved by keeping both sections.
+`npm run check` passed on the combined code (756 tests, 1 skipped).
+
+**Database (owner approved):** `supabase db push` applied
+`20261209000001_community_rating_min_one` and `20261209000002_weekly_digest`. Checked read-only
+afterwards:
+- The cron job `weekly-digest` is active, `0 0 * * 1`, running `select public.send_weekly_digest()`.
+- `community_rating_min_count()` returns 1. `weekly_digest.enabled` is true.
+- `weekly_digest_sends` has RLS on.
+- Both digest functions are security definer with `search_path=""`, and neither anon nor
+  authenticated can execute them.
+- `notification_preferences.digest` defaults to true.
+- Advisors are identical before and after: 0 errors, 76 definer warnings, and nothing new.
+
+The first digest goes out Monday 2026-12-14 at 00:00 UTC.
+
+**Build:** EAS build `b19eedcf` (1.2.0, build 20, commit `4bd7261`) is uploaded to App Store
+Connect for TestFlight. A repeat upload was refused with "build number 20 already used", which
+confirms the first one landed. Not submitted for review. Dependencies show the same patch drift
+as build 19, plus react-native 0.88.0 → 0.88.2. All are left for a device-tested release.
+
+**What's new since build 19:** the invite nudge on a thin Following feed, the second push ask at
+the first reaction, the Weekly recap switch, and look averages from one rating.
+
+**Still to do (owner):**
+- Phone check of build 20: everything in build 19's list, plus the invite nudge, the reaction
+  push ask (fresh install), the Weekly recap switch and a one-rating average.
+- Check the first digest on Monday.
+- Submit 1.2.0 (build 20) to App Store Review.
+
 ## Thursday streak reminder (2026-12-11, branch `streak-reminder`)
 
 **Why.** The owner wants a push every few days, not only weekly. A second generic recap would
@@ -2637,5 +2670,12 @@ get notifications switched off, so the second push only goes out when something 
 
 The security and quality reviewers found no bugs. Their suggested tests are added.
 
-**Not done:** not pushed to production, so the cron job doesn't exist yet. That needs the owner's
-yes for `supabase db push`.
+**Deployed (2026-12-11, owner approved):** PR #33 is merged, and `supabase db push` applied the
+migration. Checked read-only afterwards:
+- The cron job `streak-reminder` is active (`0 18 * * 4`) next to `weekly-digest`.
+- `streak_reminder.enabled` is true, and `streak_reminder_sends` has RLS on.
+- Both functions are definer with `search_path=""`, and neither anon nor authenticated can
+  execute them.
+- The advisors show nothing new.
+
+The first reminder goes out Thursday 2026-12-17 at 18:00 UTC.
