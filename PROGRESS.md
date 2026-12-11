@@ -2630,3 +2630,52 @@ the first reaction, the Weekly recap switch, and look averages from one rating.
   push ask (fresh install), the Weekly recap switch and a one-rating average.
 - Check the first digest on Monday.
 - Submit 1.2.0 (build 20) to App Store Review.
+
+## Thursday streak reminder (2026-12-11, branch `streak-reminder`)
+
+**Why.** The owner wants a push every few days, not only weekly. A second generic recap would
+get notifications switched off, so the second push only goes out when something is at stake.
+
+**What** (`20261211000001_streak_reminder.sql`, database only, works with build 20 as is):
+- Thursday 18:00 UTC (1pm Eastern, 10am Pacific).
+- Message: "Your 3-week cooking streak ends Sunday. What are you making this week?" Title: "Keep
+  your streak going".
+- Sent only to people with a streak of 2+ weeks running through last week who haven't shared
+  anything yet this week. It reuses `cooking_streak_for()`, the same streak calculation the app
+  shows.
+- Recipients: not suspended, with a push token, with `streaks.enabled` on, and with the Weekly
+  recap switch on (`notification_preferences.digest`). One switch covers both scheduled pushes
+  for now. A later build should rename it to "Recaps & streak reminders".
+- At most once a week per person (`streak_reminder_sends`). No inbox row is written, so old apps
+  are unaffected.
+- Switch: `streak_reminder.enabled`.
+- Push schedule per week: instant reactions, the Monday digest, and this Thursday reminder for
+  those it applies to.
+
+**Known limits:**
+- The server doesn't know phone time zones, so weeks are in UTC. Near a Sunday/Monday boundary
+  the streak count can differ by one from the profile.
+- Someone in Asia or Australia who posts early Monday can get a reminder they didn't need.
+- In East Asia, 18:00 UTC is the middle of the night. The digest has the same trade-off.
+- Fix for all three: have the app send its time zone (e.g. with the push token). That needs a
+  build.
+
+**Checks:** `npm run check` passed (761 tests, 1 skipped). `tests/db/streak-reminder.test.ts`
+(8 tests) covers:
+- the copy and when it says nothing;
+- the 2-day grace window and the UTC week edge;
+- opt-out, the token requirement, suspension, and both switches;
+- once a week, and people (not phones) counted;
+- that no client can call the functions or read the log.
+
+The security and quality reviewers found no bugs. Their suggested tests are added.
+
+**Deployed (2026-12-11, owner approved):** PR #33 is merged, and `supabase db push` applied the
+migration. Checked read-only afterwards:
+- The cron job `streak-reminder` is active (`0 18 * * 4`) next to `weekly-digest`.
+- `streak_reminder.enabled` is true, and `streak_reminder_sends` has RLS on.
+- Both functions are definer with `search_path=""`, and neither anon nor authenticated can
+  execute them.
+- The advisors show nothing new.
+
+The first reminder goes out Thursday 2026-12-17 at 18:00 UTC.
